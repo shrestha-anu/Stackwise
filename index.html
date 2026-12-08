@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Stackwise — Credit Card Points Optimizer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800;900&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="stackwise.css">
 </head>
 <body>
@@ -33,198 +33,188 @@
   <div class="header-inner">
     <div class="wordmark"><span class="dot"></span>Stackwise</div>
     <nav class="tab-bar" aria-label="Sections">
+      <button class="tab-btn" data-tab="utilization" data-label="Find a new card">Find a new card</button>
       <button class="tab-btn active" data-tab="optimizer" data-label="Points Optimizer" aria-current="page">Points Optimizer</button>
-      <button class="tab-btn" data-tab="utilization" data-label="Card utilization (WIP)">Card utilization (WIP)</button>
     </nav>
-    <span class="nav-tag">points optimizer / beta</span>
   </div>
 </header>
 
-<!-- Intro guide: what Stackwise is for, then the steps in order -->
-<div class="guide-wrap">
+<!-- Find a new card's banner: what the tab is for (shown on that tab only) -->
+<div class="guide-wrap" id="guide-find" hidden>
+  <section class="guide guide-find" aria-labelledby="guide-find-title">
+    <div class="guide-intro">
+      <h2 id="guide-find-title">Looking for a <em>new card?</em></h2>
+      <p>Pick cards to compare annual fees, sign-up bonuses, benefits and what they'd earn you.</p>
+    </div>
+  </section>
+</div>
+
+<!-- Intro guide (Points Optimizer): what Stackwise is for, then the steps in order -->
+<div class="guide-wrap" id="guide-optimizer">
   <section class="guide" aria-labelledby="guide-title">
     <div class="guide-intro">
       <h2 id="guide-title">Get more from the cards <em>you already have</em></h2>
-      <p>Stackwise works out the best card for each purchase and what you'll earn in a year.</p>
+      <p>Stackwise works out the best card for each purchase and what you'll earn (or lose) in a year.</p>
     </div>
     <ol class="guide-steps" aria-label="How to use Stackwise">
-      <li><div class="guide-tile"><span class="tile-icon"><svg aria-hidden="true"><use href="#ic-spend"/></svg></span><div class="tile-text"><strong>1. Enter what you spend</strong><small>Rough monthly spend for groceries, dining, travel, etc.</small></div></div></li>
+      <li><div class="guide-tile"><span class="tile-icon"><svg aria-hidden="true"><use href="#ic-wallet"/></svg></span><div class="tile-text"><strong>1. Add your cards</strong><small>Pick each credit card you have from the list.</small></div></div></li>
       <li class="guide-arrow" aria-hidden="true">→</li>
-      <li><div class="guide-tile"><span class="tile-icon"><svg aria-hidden="true"><use href="#ic-wallet"/></svg></span><div class="tile-text"><strong>2. Add your cards</strong><small>Pick each credit card you have from the list.</small></div></div></li>
+      <li><div class="guide-tile"><span class="tile-icon"><svg aria-hidden="true"><use href="#ic-redeem"/></svg></span><div class="tile-text"><strong>2. Pick how you redeem</strong><small>This sets what your points are worth.</small></div></div></li>
       <li class="guide-arrow" aria-hidden="true">→</li>
-      <li><div class="guide-tile"><span class="tile-icon"><svg aria-hidden="true"><use href="#ic-redeem"/></svg></span><div class="tile-text"><strong>3. Pick how you redeem</strong><small>This sets what your points are worth.</small></div></div></li>
+      <li><div class="guide-tile"><span class="tile-icon"><svg aria-hidden="true"><use href="#ic-spend"/></svg></span><div class="tile-text"><strong>3. Enter what you spend</strong><small>See the best card for each category.</small></div></div></li>
       <li class="guide-arrow" aria-hidden="true">→</li>
-      <li><div class="guide-tile guide-results"><span class="tile-icon"><svg aria-hidden="true"><use href="#ic-results"/></svg></span><div class="tile-text"><strong>See your results ↓</strong><small>The best card for each category and each card's net value.</small></div></div></li>
+      <li><div class="guide-tile guide-results"><span class="tile-icon"><svg aria-hidden="true"><use href="#ic-results"/></svg></span><div class="tile-text"><strong>4. See each card's net value</strong><small>What each card earns after its annual fee.</small></div></div></li>
     </ol>
   </section>
 </div>
 
 <main class="main">
 
-  <!-- ── Inputs (top) ── -->
-  <section class="inputs" aria-label="Your inputs">
-    <div class="inputs-head">
-      <div class="inputs-title">
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5l2.5 2.5L5.5 13H3v-2.5z"></path><path d="M9.5 4l2.5 2.5"></path></svg>
-        <h2>Your inputs</h2>
+  <!-- the page is four sections instead of "Your inputs" and "Stackwise calculates".
+       Cards in your wallet and How you redeem points sit side by side. -->
+  <div class="tab-panel active" id="tab-optimizer">
+    <div class="flow">
+
+
+      <div class="steps">
+        <div class="steps-tools"><button type="button" class="clear-all-btn" id="clear-all-btn">Clear all</button></div>
+
+        <div class="step-pair">
+        <section class="step" id="step-1" data-step="1" aria-labelledby="step-1-title">
+          <header class="step-head">
+            <div class="step-title"><h2 id="step-1-title">Cards in your wallet</h2><p>Pick each credit card you have from the list.</p></div>
+            <span class="step-status" data-status="1"></span>
+          </header>
+          <div class="step-body">
+            <div class="wallet-list" id="wallet-chips"></div>
+            <label for="card-picker-input" class="sr-only">Add a card to your wallet</label>
+            <div class="card-picker" id="card-picker">
+              <div class="card-picker-field">
+                <input id="card-picker-input" type="text" role="combobox" autocomplete="off" spellcheck="false"
+                  placeholder="+ Add a card" aria-autocomplete="list" aria-expanded="false" aria-controls="card-picker-list">
+                <button type="button" class="card-picker-toggle" tabindex="-1" aria-label="Show all cards">
+                  <svg aria-hidden="true" width="12" height="8" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+                </button>
+              </div>
+              <ul class="card-picker-list" id="card-picker-list" role="listbox" aria-label="Cards" hidden></ul>
+            </div>
+            <div id="new-rows-note" role="status" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <section class="step" id="step-2" data-step="2" aria-labelledby="step-2-title">
+          <header class="step-head">
+            <div class="step-title">
+              <div class="head-with-info">
+                <h2 id="step-2-title">How you redeem points</h2>
+                <button type="button" class="info-btn" id="val-source-btn" aria-label="Where these values come from" aria-expanded="false" aria-controls="val-source">i</button>
+                <div class="info-pop" id="val-source" role="note" aria-labelledby="val-source-title" hidden>
+                  <div class="info-pop-title" id="val-source-title">Where point values come from</div>
+                  <ul>
+                    <li>Transfer partner, airline and hotel values: NerdWallet, October 2026.</li>
+                    <li>Cash back and bank travel portal values: each bank's website, November 2026.</li>
+                    <li>Capital One does not publish a cash back value, so 1¢ is used.</li>
+                  </ul>
+                </div>
+              </div>
+              <p>This sets what your points are worth.</p>
+            </div>
+            <span class="step-status" data-status="2"></span>
+          </header>
+          <div class="step-body">
+            <details class="redeem-help">
+              <summary>Ways to redeem points</summary>
+              <dl>
+                <dt>Cash back</dt>
+                <dd>Redeem points as a statement credit or deposit. Simplest, and usually the lowest value.</dd>
+                <dt>Bank travel portal</dt>
+                <dd>Book flights or hotels through the bank's travel site (e.g. Chase Travel), paying with points at a set rate.</dd>
+                <dt>Transfer partners</dt>
+                <dd>Move points to an airline or hotel partner and book flights or nights with them. Usually the most value, but takes a little work. For some banks the value depends on which card you have.</dd>
+                <dt>Loyalty programs</dt>
+                <dd>Loyalty points from a co-branded card (e.g. Delta miles, Marriott points) are spent on bookings with that brand and its partners.</dd>
+              </dl>
+            </details>
+            <div class="redeem-list" id="redeem-list"></div>
+          </div>
+        </section>
+
+        </div><!-- /.step-pair -->
+
+        <section class="step" id="step-3" data-step="3" aria-labelledby="step-3-title">
+          <header class="step-head">
+            <div class="step-title"><h2 id="step-3-title">Best card per spend category and points earned</h2><p>Enter spend by category to review what your spend can earn in a year</p></div>
+            <span class="step-status" data-status="3"></span>
+          </header>
+          <div class="step-body" id="points-earned">
+            <div class="table-panel">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Category</th>
+                    <th>Monthly spend</th>
+                    <th>Best card</th>
+                    <th>Earns</th>
+                    <th>Annual value</th>
+                  </tr>
+                </thead>
+                <tbody id="opt-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="step" id="step-4" data-step="4" aria-labelledby="step-4-title">
+          <header class="step-head">
+            <div class="step-title"><h2 id="step-4-title">Net $ value per card</h2><p>Points, benefits and sign-up bonus, minus annual fees</p></div>
+            <span class="step-status" data-status="4"></span>
+          </header>
+          <div class="step-body">
+            <div class="empty-gap hold-note" id="hold-note"></div>
+            <div class="fee-grid" id="fee-grid"></div>
+          </div>
+        </section>
+      </div><!-- /.steps -->
+    </div><!-- /.flow -->
+  </div><!-- /#tab-optimizer -->
+
+  <!-- "Find a new card" (was the Card utilization tab): up to three cards the user doesn't have yet,
+       compared on what they'd spend a year, how they'd redeem the points, and each card's net value
+       with the sign-up bonus -->
+
+  <div class="tab-panel" id="tab-utilization">
+    <!-- The card picker: the script moves it into the results table's first row, "Cards to compare"
+         (How you redeem points is the second row) -->
+    <div id="try-picker-home" hidden>
+      <label for="util-picker-input" class="sr-only">Add a card to compare</label>
+      <div class="card-picker util-picker" id="util-picker">
+        <div class="card-picker-field">
+          <input id="util-picker-input" type="text" role="combobox" autocomplete="off" spellcheck="false"
+            placeholder="+ Add a card" aria-autocomplete="list" aria-expanded="false" aria-controls="util-picker-list">
+          <button type="button" class="card-picker-toggle" tabindex="-1" aria-label="Show all cards">
+            <svg aria-hidden="true" width="12" height="8" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <ul class="card-picker-list" id="util-picker-list" role="listbox" aria-label="Cards" hidden></ul>
       </div>
-      <button type="button" class="clear-all-btn" id="clear-all-btn">Clear all</button>
     </div>
+    <!-- the results table (Expected annual spend, one amount for every card, is a row in it) -->
+    <div id="util-cards-container"></div>
+  </div><!-- /#tab-utilization -->
 
-    <section class="input-section optimizer-only">
-      <div class="input-section-head"><h2><svg class="head-icon" aria-hidden="true"><use href="#ic-spend"/></svg>Monthly spend</h2><span id="spend-total">$0</span></div>
-      <div class="spend-tiles" id="spend-panel"></div>
-    </section>
-
-    <!-- Wallet and redemption side by side -->
-    <div class="input-pair">
-    <section class="input-section optimizer-only">
-      <div class="input-section-head"><h2><svg class="head-icon" aria-hidden="true"><use href="#ic-wallet"/></svg>Cards in your wallet</h2><span id="owned-count">0 cards</span></div>
-      <div class="wallet-list" id="wallet-chips"></div>
-      <div class="input-section-foot">
-        <label for="card-picker-input" class="sr-only">Add a card to your wallet</label>
-        <div class="card-picker" id="card-picker">
-          <div class="card-picker-field">
-            <input id="card-picker-input" type="text" role="combobox" autocomplete="off" spellcheck="false"
-              placeholder="+ Add a card" aria-autocomplete="list" aria-expanded="false" aria-controls="card-picker-list">
-            <button type="button" class="card-picker-toggle" tabindex="-1" aria-label="Show all cards">
-              <svg aria-hidden="true" width="12" height="8" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
-            </button>
-          </div>
-          <ul class="card-picker-list" id="card-picker-list" role="listbox" aria-label="Cards" hidden></ul>
-        </div>
-        <div id="new-rows-note" role="status" aria-live="polite"></div>
-      </div>
-    </section>
-
-    <section class="input-section">
-      <div class="input-section-head">
-        <div class="head-with-info">
-          <h2><svg class="head-icon" aria-hidden="true"><use href="#ic-redeem"/></svg>How you redeem points</h2>
-          <button type="button" class="info-btn" id="val-source-btn" aria-label="Where these values come from" aria-expanded="false" aria-controls="val-source">i</button>
-          <div class="info-pop" id="val-source" role="note" aria-labelledby="val-source-title" hidden>
-            <div class="info-pop-title" id="val-source-title">Where point values come from</div>
-            <ul>
-              <li>Transfer partner, airline and hotel values: NerdWallet, October 2026.</li>
-              <li>Cash back and bank travel portal values: each bank's website, November 2026.</li>
-              <li>Capital One does not publish a cash back value, so 1¢ is used.</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-      <div class="input-section-foot">
-        <details class="redeem-help">
-          <summary>Ways to redeem points</summary>
-          <dl>
-            <dt>Cash back</dt>
-            <dd>Redeem points as a statement credit or deposit. Simplest, and usually the lowest value.</dd>
-            <dt>Bank travel portal</dt>
-            <dd>Book flights or hotels through the bank's travel site (e.g. Chase Travel), paying with points at a set rate.</dd>
-            <dt>Transfer partners</dt>
-            <dd>Move points to an airline or hotel partner and book flights or nights with them. Usually the most value, but takes a little work. For some banks the value depends on which card you have.</dd>
-            <dt>Loyalty programs</dt>
-            <dd>Loyalty points from a co-branded card (e.g. Delta miles, Marriott points) are spent on bookings with that brand and its partners.</dd>
-          </dl>
-        </details>
-        <div class="redeem-list" id="redeem-list"></div>
-      </div>
-    </section>
-    </div><!-- /.input-pair -->
-  </section>
-
-  <!-- Summary banner, under the inputs: sticks to the top of the screen once you scroll past it -->
-  <section class="summary-wrap">
-    <div class="summary">
-      <h1 id="summary-title">Add your cards and spend to see what you can earn.</h1>
-      <!-- Shown only while a wallet card's benefits haven't been entered (see renderSummaryTitle) -->
-      <p class="summary-note" id="summary-note" hidden><span id="summary-note-text"></span> <button type="button" class="summary-note-link" id="summary-note-link">Enter benefits ↓</button></p>
-    </div>
-  </section>
-
-  <!-- ── Results (below) ── -->
-  <div class="results">
-
-    <div class="tab-panel active" id="tab-optimizer">
-      <section>
-        <div class="inputs-title calc-title">
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="10" height="12" rx="1.5"></rect><path d="M5.5 5h5M5.5 8h1M9.5 8h1M5.5 11h1M9.5 11h1"></path></svg>
-          <h2>Stackwise calculates</h2>
-        </div>
-        <div class="empty-gap hold-note" id="hold-note"></div>
-        <details class="calc-section">
-          <summary class="section-head"><span class="section-title"><h2>Card to use for each spend category</h2><span class="section-note">Where to use your cards and the points they can earn</span></span></summary>
-          <div class="card-guide" id="card-guide"></div>
-        </details>
-      </section>
-
-      <section>
-        <details class="calc-section">
-        <summary class="section-head"><span class="section-title"><h2>Points earned per category</h2><span class="section-note">What your spend earns a year by category</span></span></summary>
-        <div class="table-panel">
-          <table>
-            <thead>
-              <tr>
-                <th>Category</th>
-                <th>Monthly spend</th>
-                <th>Use this card</th>
-                <th>Rate</th>
-                <th>Annual pts</th>
-                <th>Multiplier</th>
-                <th>Value</th>
-              </tr>
-            </thead>
-            <tbody id="opt-tbody"></tbody>
-          </table>
-        </div>
-        </details>
-      </section>
-
-      <section>
-        <details class="calc-section">
-          <summary class="section-head"><span class="section-title"><h2>Net $ value per card</h2><span class="section-note">Points, benefits and sign-up bonus, minus annual fees</span></span></summary>
-          <div class="fee-grid" id="fee-grid"></div>
-        </details>
-      </section>
-
-      <!-- Hidden for now (2026-11-06). Still calculated; remove `hidden` to bring it back. -->
-      <section hidden>
-        <details class="calc-section">
-          <summary class="section-head"><h2>Cards that would earn you more</h2></summary>
-          <div id="gap-container"></div>
-        </details>
-      </section>
-
-    </div><!-- /#tab-optimizer -->
-
-    <div class="tab-panel" id="tab-utilization">
-      <div class="results-head">
-        <div class="inputs-title calc-title">
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="10" height="12" rx="1.5"></rect><path d="M5.5 5h5M5.5 8h1M9.5 8h1M5.5 11h1M9.5 11h1"></path></svg>
-          <h2>Stackwise calculates</h2>
-        </div>
-        <div class="section-head"><h2>Card utilization</h2></div>
-      </div>
-
-      <div id="util-cards-container"></div>
-
-      <section>
-        <div class="section-head"><h2>Add a card to review</h2></div>
-        <label for="util-picker-input" class="sr-only">Add a card to review</label>
-        <div class="card-picker util-picker" id="util-picker">
-          <div class="card-picker-field">
-            <input id="util-picker-input" type="text" role="combobox" autocomplete="off" spellcheck="false"
-              placeholder="+ Review a card" aria-autocomplete="list" aria-expanded="false" aria-controls="util-picker-list">
-            <button type="button" class="card-picker-toggle" tabindex="-1" aria-label="Show all cards">
-              <svg aria-hidden="true" width="12" height="8" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>
-            </button>
-          </div>
-          <ul class="card-picker-list" id="util-picker-list" role="listbox" aria-label="Cards" hidden></ul>
-        </div>
-      </section>
-    </div><!-- /#tab-utilization -->
-
+  <!-- parts of the page the script still writes to, kept but never shown: the Monthly spend
+       inputs, the summary banner (deleted from the design), Card to use for each spend category
+       (deleted) and Cards that would earn you more (already hidden) -->
+  <div hidden>
+    <span id="owned-count"></span>
+    <span id="spend-total"></span><div id="spend-panel"></div>
+    <section class="summary-wrap"><h1 id="summary-title"></h1><p id="summary-note"><span id="summary-note-text"></span> <button type="button" id="summary-note-link">Enter benefits</button></p></section>
+    <div id="card-guide"></div>
+    <div id="gap-container"></div>
   </div>
 </main>
+
+
 
 <footer class="site-footer">
   <!-- Same text as the ⓘ note on How you redeem points (#val-source): keep the two in step -->
@@ -234,6 +224,7 @@
       <li>Transfer partner, airline and hotel values: NerdWallet, October 2026.</li>
       <li>Cash back and bank travel portal values: each bank's website, November 2026.</li>
       <li>Capital One does not publish a cash back value, so 1¢ is used.</li>
+      <li>Current sign-up offers: each bank's website, checked November 2026.</li>
     </ul>
   </div>
 </footer>

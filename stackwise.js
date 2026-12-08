@@ -44,7 +44,7 @@ function forgetUnusedChoices() {
 const UNCHOSEN_STYLE = 'transfer';
 
 // Cash back cards whose rewards move into a points currency when the same tab has a card that earns
-// it (the wallet, or the cards under review), e.g. Freedom Unlimited points into a Sapphire's Ultimate
+// it (the wallet; never on Find a new card, whose cards are alternatives), e.g. Freedom Unlimited points into a Sapphire's Ultimate
 // Rewards balance. Anchors are listed best first; the first one found is named.
 const POOLS = [
   { program: 'ur', joiners: ['Chase Freedom Unlimited', 'Chase Freedom Flex'], anchors: ['Chase Sapphire Reserve', 'Chase Sapphire Preferred'] },
@@ -54,7 +54,9 @@ const POOLS = [
 ];
 
 // The currency a card's rewards end up in: its own program, or a pooled one (and the card that allows it).
+// On Find a new card the cards are alternatives being compared, not a wallet, so they never pool.
 function cardProgram(card, tab = 'opt') {
+  if (tab === 'util') return { program: card.program };
   const pool = POOLS.find(p => p.joiners.includes(card.name));
   const anchor = pool && pool.anchors.find(name => TAB_CARDS[tab]().has(name));
   return anchor ? { program: pool.program, via: anchor } : { program: card.program };
@@ -66,10 +68,12 @@ function styleLabel(row, style) { return REDEEM_STYLES[style]; }
 // Chase Ultimate Rewards transfer at 1.8¢ with a Sapphire Reserve, 1.4¢ with a Sapphire Preferred),
 // listed best first. Points in one balance can be redeemed through the best card that holds it, so
 // the first row matching the given cards or any of the tab's cards wins. A row without `cards` matches any.
+// On Find a new card only the given cards count: compared cards are valued each on its own (a Sapphire
+// Preferred isn't valued as if you also had the Reserve you're comparing it with).
 function valuationRow(program, names = [], tab = 'opt') {
   const rows = VALUATION.filter(v => v.program === program);
   if (!rows.length) return null;
-  const have = new Set([...names, ...TAB_CARDS[tab]()]);
+  const have = new Set([...names, ...(tab === 'util' ? [] : TAB_CARDS[tab]())]);
   return rows.find(v => !v.cards || v.cards.some(n => have.has(n))) || rows[rows.length - 1];
 }
 
@@ -105,7 +109,7 @@ function pendingCurrencies(cards, tab = 'opt') {
   const programs = new Set(cards.map(c => cardCpp(c, tab)).filter(v => v.pending).map(v => v.program));
   return [...new Set(VALUATION.filter(v => programs.has(v.program)).map(v => v.name))];
 }
-let cardSpend = {}; // { cardName: { Dining: 0, Grocery: 0, ... } }
+let tryTotal = 0; // Find a new card: expected annual spend, the same for every card being compared
 
 // ─────────────────────────────────────────────────────────────
 // SPEND LINES
@@ -127,6 +131,9 @@ const TRAVEL_NOUNS = { Flights: 'flights', Hotels: 'hotels', Cars: 'car rentals'
 const CHANNELS = ['direct', 'portal'];
 let SUB_CATEGORIES = {}; // { Grocery: [{ name, defaultsTo? }, ...] } from data
 let SPEND_LINES = [];    // Optimizer lines, rebuilt whenever the wallet changes
+// lines that count in Other unless a wallet card earns more there (see the end of the file)
+const MOCK_FOLD = ['Sub_Grocery_Wholesale_clubs', 'TravelTransit', 'Sub_Shopping_Online_shopping', 'Sub_Shopping_In_store___other'];
+const mockSplitLines = new Set();
 
 function subKey(cat, label) { return 'Sub_' + cat + '_' + label.replace(/[^a-zA-Z0-9]/g, '_'); }
 function merchKey(merchant) { return 'Merch_' + merchant.replace(/[^a-zA-Z0-9]/g, '_'); }
@@ -171,8 +178,6 @@ function travelLines(cards, splits = splitBrands) {
 // (it doesn't change the parent row's amount; Undo split adds it back in). Cruise lines aren't one travel type, so they keep
 // their own row.
 const splitBrands = new Set(); // Optimizer: merchant names split out of their parent row
-const utilSplits = {};         // Card utilization: card name → Set of merchant names
-const utilSplitSet = name => utilSplits[name] || (utilSplits[name] = new Set());
 
 // Where a line's brands sit in the data (merchantRates `line`): "Travel/Hotels", "Grocery/Supermarkets", "Dining"
 function brandPath(line) {
@@ -224,16 +229,7 @@ function foldBack(brand, parent, store) {
 document.addEventListener('click', e => {
   const split = e.target.closest('.brand-split'), undo = e.target.closest('.brand-unsplit');
   if (!split && !undo) return;
-  const btn = split || undo, brand = btn.dataset.brand, key = merchKey(brand), card = btn.dataset.card;
-  if (card) { // Card utilization
-    const cs = cardSpend[card] = cardSpend[card] || {};
-    if (split) { utilSplitSet(card).add(brand); cs[key] = 0; }
-    else { utilSplitSet(card).delete(brand); foldBack(brand, btn.dataset.parent, cs); }
-    renderUtilCards();
-    const input = split && document.querySelector(`.util-spend-input[data-card="${card}"][data-cat="${key}"]`);
-    if (input) { input.focus(); input.select(); }
-    return;
-  }
+  const btn = split || undo, brand = btn.dataset.brand, key = merchKey(brand);
   if (split) { splitBrands.add(brand); spend[key] = 0; }
   else { splitBrands.delete(brand); foldBack(brand, btn.dataset.parent, spend); }
   refreshSpendLines(); recalc();
@@ -245,7 +241,7 @@ document.addEventListener('click', e => {
 // redrawn to match. The table is redrawn as you type, so focus comes back.
 document.addEventListener('input', e => {
   const input = e.target.closest('.split-input');
-  if (!input) return;
+  if (!input || input.classList.contains('try-input')) return; // Find a new card's boxes keep their own amounts
   const line = SPEND_LINES.find(l => l.key === input.dataset.key);
   spend[line.key] = parseInt(input.value.replace(/[^0-9]/g, '')) || 0;
   buildSpend(); recalc();
@@ -358,7 +354,8 @@ function renderNewRowsNote() {
     </div>
   </div>`;
   el.querySelector('.new-rows-show').onclick = () => {
-    const first = document.getElementById('spend-' + newRowNotes[0].lines[0].key);
+    const first = document.getElementById('opt-split-' + newRowNotes[0].lines[0].key); // the box in Points earned per category
+    if (!first) return;
     first.scrollIntoView({ block: 'center', behavior: 'smooth' });
     first.focus({ preventScroll: true });
   };
@@ -387,9 +384,11 @@ function redeemKind(c) {
   return 'Loyalty program' + (p ? ' · ' + p.label : '');
 }
 
-function renderRedeemList() {
-  const el = document.getElementById('redeem-list');
-  const onUtil = document.querySelector('.main').classList.contains('tab-utilization');
+// each tab has its own list. With no `target` it's Points Optimizer's (#redeem-list, the
+// wallet's currencies); Find a new card passes its own list, for the picked card's currency.
+function renderRedeemList(target) {
+  const el = target || document.getElementById('redeem-list');
+  const onUtil = !!target;
   const tab = onUtil ? 'util' : 'opt', choices = TAB_CHOICES[tab]();
   const cards = [...TAB_CARDS[tab]()].map(name => CARDS.find(c => c.name === name)).filter(Boolean);
   const dot = c => onUtil ? '' : cardDot(c); // wallet colors, on the wallet's tab only
@@ -407,8 +406,15 @@ function renderRedeemList() {
     const row = valuationRow(program, cards.flatMap(({ card, via }) => [card.name, via]).filter(Boolean), tab);
     const current = choices[program];
     const keys = Object.keys(REDEEM_STYLES).filter(k => row[k] != null);
+    // On Find a new card two compared cards can share a currency at different values (Sapphire Preferred
+    // and Reserve): the menu shows the range
+    const cardRows = onUtil ? cards.map(({ card }) => valuationRow(program, [card.name], tab)) : [row];
+    const cents = k => {
+      const vals = [...new Set(cardRows.map(r => r[k]).filter(v => v != null))].sort((a, b) => a - b);
+      return vals.length > 1 ? `${vals[0].toFixed(2)}–${vals[vals.length - 1].toFixed(2)}¢` : `${row[k].toFixed(2)}¢`;
+    };
     const options = (current ? '' : '<option value="" selected disabled>Select One</option>') + keys.map(k => {
-      return `<option value="${k}" ${k === current ? 'selected' : ''}>${titleCase(styleLabel(row, k))} · ${row[k].toFixed(2)}¢</option>`;
+      return `<option value="${k}" ${k === current ? 'selected' : ''}>${titleCase(styleLabel(row, k))} · ${cents(k)}</option>`;
     }).join('');
     const who = cards.map(({ card, via }) => dot(card) + card.name +
       (via ? ` <span class="redeem-via">(moves to ${row.name} with your ${via.replace(/^(Chase|Citi|Capital One) /, '')})</span>` : '')).join('<br>');
@@ -426,6 +432,7 @@ function renderRedeemList() {
     this.classList.remove('unset');
     recalc();
     renderUtilCards();
+    saveInputs();
   }));
 }
 
@@ -737,6 +744,7 @@ function rateClass(r) {
 
 function recalc() {
   const walletCards = CARDS.filter(c => owned.has(c.name));
+  mockAutoRows(walletCards); // rows for what the wallet's cards earn more on come and go with the cards
   const allocs = allocate(walletCards, SPEND_LINES);
   let totalVal = 0, totalSpend = 0;
 
@@ -767,7 +775,7 @@ function recalc() {
   const badge = rate => rate ? `<span class="rate-badge ${rateClass(rate)}">${rate}x</span>` : '—';
   // Travel spend says how to book next to the card; other spend has no channel
   const HOW_TO_BOOK = { direct: 'book direct', portal: 'via bank travel portal' };
-  const cardWithSite = (card, channel) => cardDot(card) + card.name + (channel ? ` <span class="site">· ${HOW_TO_BOOK[channel]}</span>` : '');
+  const cardWithSite = (card, channel) => cardDot(card) + `<span class="card-nm">${card.name}</span>` + (channel ? ` <span class="site">· ${HOW_TO_BOOK[channel]}</span>` : '');
   // Card and rate cells for one or more allocations. Allocations to the same card (its bonus, then
   // its rate after the cap) show as one card with "6x → 1x"; a split between cards lists each card
   // with its share of the monthly spend.
@@ -807,6 +815,14 @@ function recalc() {
     return `<td>${groups.map(g => `<span class="split">${g.parts.map(p => badge(p.rate)).join('<span class="rate-arrow">→</span>')}${
       groups.length > 1 ? '<span class="split-amt">&nbsp;</span>' : ''}</span>`).join('')}</td>`; // blank line keeps badges level with their card
   };
+  // "Earns" — the card's rate ("3x"), level with each card; a bonus that runs out at a cap
+  // shows "6x → 1x"
+  const earnCell = allocs => {
+    const groups = byCard(allocs);
+    if (!groups.length) return '<td class="num">—</td>';
+    return `<td class="num earns">${groups.map(g => `<span class="split">${g.parts.map(p => `${p.rate}x`).join('<span class="rate-arrow">→</span>')}${
+      groups.length > 1 ? '<span class="split-amt">&nbsp;</span>' : ''}</span>`).join('')}</td>`;
+  };
   // Annual points per card, level with each card in the card cell. Points from different cards are
   // different currencies, so a line split between cards isn't totaled.
   const ptsCell = allocs => {
@@ -829,20 +845,29 @@ function recalc() {
   };
   // `counted` is false for the way of booking travel that isn't used: it shows the rate for
   // comparison, but the spend and points belong to the other row.
-  const optRow = (r, label, allocs, none, counted = true, note = '') => {
+  const optRow = (r, label, allocs, none, counted = true, note = '', extraClass = '', idleNote = '') => {
     const mo = allocs.reduce((sum, a) => sum + a.amount, 0) / 12;
-    // A split-out brand row has an amount box and "Undo split"; its parent's "All other" row gets an
-    // amount box too. Both change Monthly spend.
+    // every counted row has an amount box, since this is where spend is entered now. Rows
+    // come and go with the wallet's cards, so there's no "Split out" or "Undo split".
     const b = isSplitBrand(r.line) ? r.line : null;
-    const editable = b || hasBrandRows(r.line);
-    const box = line => `<span class="split-box">$<input id="opt-split-${line.key}" class="split-input" type="text" inputmode="numeric" autocomplete="off" data-key="${line.key}" value="${spend[line.key] || ''}" aria-label="Monthly spend on ${rowLabel(line).toLowerCase()}"></span>`;
-    return `<tr class="${counted ? '' : 'alt-way'}${b ? ' brand-row' : ''}">
-      <td class="cat-name lvl-${lineLevel(r.line)}">${label}${b ? `<button type="button" class="brand-unsplit" data-brand="${b.merchant}" data-parent="${parentKey(b)}">Undo split</button>` : ''}</td>
-      <td class="num">${editable ? box(r.line) : counted ? '$' + fmt0(r.channels && allocs.length ? mo : r.mo) : '—'}</td>
+    const editable = counted;
+    const box = line => `<span class="split-box">$<input id="opt-split-${line.key}" class="split-input" type="text" inputmode="numeric" autocomplete="off" data-key="${line.key}" value="${spend[line.key] || ''}" aria-label="Monthly spend on ${shortLabel(line).toLowerCase()}"></span>`;
+    const first = `<td class="cat-name lvl-${lineLevel(r.line)}">${label}</td>
+      <td class="num">${editable ? box(r.line) : counted ? '$' + fmt0(r.channels && allocs.length ? mo : r.mo) : '—'}</td>`;
+    // before an amount is entered, a row still shows the best wallet card and what it earns
+    // there; Value stays empty
+    if (!(spend[r.line.key] > 0)) {
+      const best = getBest(r.line, true);
+      if (!best.card) return `<tr class="no-amount${b ? ' brand-row' : ''}${extraClass}">${first}<td colspan="3"></td></tr>`;
+      const channel = PORTAL_TYPES.includes(r.line.travelType) ? bestTravelOption(best.card, r.line).channel : null;
+      const idle = [{ card: best.card, rate: best.rate, channel, amount: 0, pts: 0, value: 0 }];
+      return `<tr class="no-amount${b ? ' brand-row' : ''}${extraClass}">${first}${cardCell(idle, none)}${earnCell(idle)}<td class="num"></td></tr>`;
+    }
+    // columns are Best card · Earns · Value
+    return `<tr class="${counted ? '' : 'alt-way'}${b ? ' brand-row' : ''}${extraClass}">
+      ${first}
       ${cardCell(PORTAL_TYPES.includes(r.line.travelType) ? allocs : allocs.map(a => ({ ...a, channel: null })), none, note)}
-      ${rateCell(allocs)}
-      ${counted && allocs.length ? ptsCell(allocs) : '<td class="num">—</td>'}
-      ${cppCell(allocs)}
+      ${earnCell(allocs)}
       ${counted && allocs.length ? valCell(allocs) : '<td class="num">—</td>'}
     </tr>`;
   };
@@ -861,39 +886,70 @@ function recalc() {
   document.getElementById('spend-total').textContent = '$' + fmt0(moSpend);
 
   document.getElementById('tab-optimizer').classList.toggle('held', pending.length > 0);
+
+  // eight default rows — Dining, Supermarkets, Flights, Hotels, Car rentals, Gas, Streaming,
+  // Other. A wallet card that earns more than its base rate somewhere adds a row for it on its own,
+  // indented under the row it belongs to: brands under their row (Instacart under Supermarkets, Delta
+  // under Flights, Costco gas under Gas); Wholesale clubs, Rideshare & transit, Online shopping,
+  // In-store & other, their brands (Costco, Lyft, Amazon) and cruise lines under Other.
+  const shown = l => !MOCK_FOLD.includes(l.key) || mockSplitLines.has(l.key);
+  const brandsOf = key => SPEND_LINES.filter(l => l.merchant && !mockIsCruise(l) && parentKey(l) === key);
+  const tableRows = one => [
+    ...SPEND_LINES.filter(l => !l.merchant && !MOCK_FOLD.includes(l.key) && l.key !== 'Other')
+      .flatMap(p => [[p, ''], ...brandsOf(p.key).map(l => [l, ' in-group'])]),
+    ...SPEND_LINES.filter(l => l.key === 'Other').map(l => [l, '']),
+    ...MOCK_FOLD.flatMap(k => [...SPEND_LINES.filter(l => l.key === k && shown(l)), ...brandsOf(k)].map(l => [l, ' in-group'])),
+    ...SPEND_LINES.filter(mockIsCruise).map(l => [l, ' in-group'])
+  ].map(([line, cls]) => one(rows.find(r => r.line === line), shortLabel(line), cls)).join('');
+  const table = document.querySelector('#points-earned table');
+  table.classList.remove('no-spend'); // best card and Earns show before any spend is entered
+
+  // while results wait for a redemption choice, the table still shows, with only the
+  // categories and their spend boxes, so spend can be entered at any point
+  const heldRow = (r, label, cls) => `<tr class="no-amount${cls}">
+      <td class="cat-name lvl-${lineLevel(r.line)}">${label}</td>
+      <td class="num"><span class="split-box">$<input id="opt-split-${r.line.key}" class="split-input" type="text" inputmode="numeric" autocomplete="off" data-key="${r.line.key}" value="${spend[r.line.key] || ''}" aria-label="Monthly spend on ${rowLabel(r.line).toLowerCase()}"></span></td>
+      <td colspan="3"></td>
+    </tr>`;
   if (pending.length) {
     const list = pending.length > 1 ? pending.slice(0, -1).join(', ') + ' and ' + pending[pending.length - 1] : pending[0];
     document.getElementById('hold-note').innerHTML = `<p>Your results will appear once you choose how you redeem ${list}.</p>`;
+    table.classList.add('no-spend'); // no results to show yet
+    document.getElementById('opt-tbody').innerHTML = tableRows(heldRow) +
+      `<tr class="total-row"><td>Total</td><td class="num">$${fmt0(moSpend)}</td><td colspan="3"></td></tr>`;
     return;
   }
 
-  // Optimizer table, grouped by category like the spend inputs. Every category gets a heading row; a
-  // category that is a single line (Dining, Streaming...) is then called "All dining", "All streaming".
-  const tableLabel = line => lineLevel(line) === 0 ? (line.cat === 'Other' ? 'All other' : `All ${line.cat.toLowerCase()}`) : rowLabel(line);
-  const rowsFor = r => {
-    // Brand and store lines (grey, under the card) for brands that aren't split out
-    const brandNotes = brandNoteLines(r.line, walletCards).map(bl => brandNote(bl, walletCards)).join('');
-    if (!r.channels) return optRow(r, tableLabel(r.line), r.allocs, 'None owned', true, brandNotes);
+  const rowsFor = (r, label, cls) => {
+    // no grey brand lines; brands that earn more have their own rows
+    if (!r.channels) return optRow(r, label, r.allocs, 'None owned', true, '', cls);
     // Travel: one row with the way of booking that gets the spend (shown next to the card), and the
-    // other way as a grey note for comparison, above the brand lines
+    // other way as a grey note for comparison
     const used = r.channels.filter(ch => ch.recommended).flatMap(ch => ch.allocs);
-    return optRow(r, tableLabel(r.line), used, 'None owned', true, otherWayNote(r, used) + brandNotes);
+    return optRow(r, label, used, 'None owned', true, otherWayNote(r, used), cls);
   };
-  document.getElementById('opt-tbody').innerHTML = groupLines(SPEND_LINES).map(g =>
-    `<tr class="cat-group"><td colspan="7">${g.cat}</td></tr>` +
-    g.lines.map(line => rowsFor(rows.find(r => r.line === line))).join('')
-  ).join('') +
+  document.getElementById('opt-tbody').innerHTML = tableRows(rowsFor) +
   // Total row: monthly spend and dollar value only. Points from different cards don't add up.
   `<tr class="total-row">
     <td>Total</td>
     <td class="num">$${fmt0(moSpend)}</td>
-    <td></td><td></td><td></td><td></td>
+    <td></td><td></td>
     <td class="num">$${fmt0(totalVal)}</td>
   </tr>`;
+  // a card name that's the same as the row above is grey, so the rows where a different card
+  // wins stand out
+  let prevCard = null;
+  document.querySelectorAll('#opt-tbody tr').forEach(tr => {
+    if (!tr.querySelector('td.card-name .card-nm')) return;
+    const key = [...tr.querySelectorAll('td.card-name .card-nm')].map(n => n.textContent).join('|');
+    tr.classList.toggle('same-card', key === prevCard);
+    prevCard = key;
+  });
 
   // Fee coverage and the per-card summary
   renderFeeCoverage(rows);
-  renderCardGuide(rows);
+  renderTryCards(); // Find a new card's points follow the Points Optimizer spend and wallet
+  // Card to use for each spend category is deleted, so it isn't drawn
 
   // Gap analysis: what adding each card would earn on top of the wallet (caps included) after its
   // annual fee, and the lines it would take over
@@ -960,6 +1016,10 @@ function creditName(text) {
 
 // What the user expects to use of each credit a year: { cardName: { creditText: dollars } }
 let creditUse = {};
+// Find a new card keeps its own benefit amounts, so a card picked there starts empty even if the
+// same card has amounts on Points Optimizer
+let tryCreditUse = {};
+const benefitStore = cardEl => cardEl.closest('#util-cards-container') ? tryCreditUse : creditUse;
 const openBenefits = new Set(); // cards whose benefits list is open in "Net value per card"
 
 // ── Sign-up bonus ──────────────────────────────────────
@@ -970,9 +1030,9 @@ const openBenefits = new Set(); // cards whose benefits list is open in "Net val
 // (and the total bar) shows two more columns: "+ Sign-up bonus" and "= First year".
 let signupBonus = {};
 const openBonus = new Set(); // cards whose bonus box is open
-function bonusValue(c) {
+function bonusValue(c, tab = 'opt') {
   const b = signupBonus[c.name] || {};
-  return (b.pts || 0) * cardCpp(c).cpp + (b.dollars || 0);
+  return (b.pts || 0) * cardCpp(c, tab).cpp + (b.dollars || 0);
 }
 const anyBonus = () => CARDS.some(c => owned.has(c.name) && bonusValue(c) > 0);
 const isCashCard = c => c.currency === 'cash' && cardProgram(c).program === c.program;
@@ -981,19 +1041,26 @@ const isCashCard = c => c.currency === 'cash' && cardProgram(c).program === c.pr
 // "Use this" fills in its points (`pts`) and cash (`dollars`). There's no "Use this" when the offer
 // varies by person (`upTo`) or has no points or cash to fill in (e.g. free night awards). Free nights,
 // companion fares and other extras are in the text for the user to value. A card with no offer in the
-// data shows none.
+// data shows none. Where the offer came from and when it was checked are in the page footer, not here.
 function offerHTML(c) {
   const o = c.welcomeOffer;
   if (!o) return '';
-  const month = new Date(o.checked + 'T12:00').toLocaleString('en-US', { month: 'short', year: 'numeric' });
-  const canUse = !o.upTo && (o.pts || o.dollars);
-  const note = o.upTo ? 'The amount varies by person. Enter the offer you were given below.'
+  // an offer that varies by person gets "Use this" too: it fills in the highest amount
+  const canUse = o.upTo ? (findUpToPts(c) || findOfferCash(c)) > 0 : (o.pts || o.dollars);
+  const note = o.upTo ? 'The amount varies by person. Use this fills in the highest; change it if your offer is lower.'
     : !canUse ? 'Enter what it\'s worth to you below.' : '';
+  // no "Current offer" label; the bonus itself is the heading ("75,000 points") and what you
+  // have to do for it is the line under it ("After you spend $5,000 in the first 3 months.")
+  // (no-spend offers have no "after": "$50 Amazon gift card" / "On approval. No spend needed.")
+  let cut = o.text.search(/ after /i);
+  if (cut < 0) cut = o.text.search(/ (on approval|for signing up)/i);
+  const bonus = cut > 0 ? o.text.slice(0, cut).replace(/[,.]$/, '') : o.text;
+  const terms = cut > 0 ? o.text.slice(cut + 1).replace(/^[a-z]/, ch => ch.toUpperCase()) : '';
   return `<div class="fee-offer">
-    <div class="fee-offer-head">Current offer <span>${o.site}, checked ${month}</span></div>
-    <p class="fee-offer-text">${o.text}</p>
+    <div class="fee-offer-bonus">${bonus}</div>
+    ${terms ? `<p class="fee-offer-text">${terms}</p>` : ''}
     ${note ? `<p class="fee-offer-note">${note}</p>` : ''}
-    <div class="fee-offer-actions">${canUse ? '<button type="button" class="fee-offer-use">Use this</button><span aria-hidden="true">·</span>' : ''}<a href="${o.url}" target="_blank" rel="noopener">See on ${o.site} ↗</a></div>
+    ${canUse ? '<div class="fee-offer-actions"><button type="button" class="fee-offer-use">Use this</button></div>' : ''}
   </div>`;
 }
 
@@ -1017,6 +1084,7 @@ function walletNet() { return walletTotals().net; }
 // are redeemed, e.g. "Add your monthly spend and choose how you redeem your points to see what you
 // can earn." (How you redeem only comes up once there are cards with points.)
 function renderSummaryTitle(force = false) {
+  renderSteps(); // the banner is gone; each step's status takes its place
   if (!force && document.getElementById('tab-optimizer').classList.contains('held')) return;
   const { nCards, hasSpend, needsRedeem, hasResults } = summaryState;
   const el = document.getElementById('summary-title');
@@ -1065,24 +1133,31 @@ document.getElementById('summary-note-link').addEventListener('click', () => {
 // Fee coverage when the wallet is used the way the Optimizer recommends: each card earns only on
 // the spend the Optimizer sends to it (travel booked the recommended way, splits at caps), plus the
 // card's credits the user says they'll use.
-function renderFeeCoverage(rows) {
-  const el = document.getElementById('fee-grid');
-  const ownedCards = CARDS.filter(c => owned.has(c.name));
+// also draws the Find a new card tab's strips: `opts` gives the container, the cards, each card's
+// points a year, and whether to show the total bar, the hints and a Remove link.
+function renderFeeCoverage(rows, opts = {}) {
+  const el = opts.el || document.getElementById('fee-grid');
+  const ownedCards = opts.cards || CARDS.filter(c => owned.has(c.name));
+  const ptsOf = opts.ptsOf || (c => cardUses(rows, c).pts);
+  const showTotal = !opts.cards;
+  // the sign-up bonus is only on Find a new card; Points Optimizer is for cards you already have
+  const withBonus = !!opts.cards;
+  const tab = opts.cards ? 'util' : 'opt'; // Find a new card values points with its own redemption choice
+  const syncBonus = () => el.classList.toggle('has-bonus', withBonus && ownedCards.some(c => bonusValue(c, tab) > 0));
 
   if (ownedCards.length === 0) {
-    el.innerHTML = `<div class="empty-gap"><p>Add cards to your wallet to see the net value of your cards.</p></div>`;
+    el.innerHTML = opts.empty || `<div class="empty-gap"><p>Add cards to your wallet to see the net value of your cards.</p></div>`;
     return;
   }
 
-  const hint = (ownedCards.some(c => cardCredits(c).length)
-    ? `<p class="fee-hint">Click <b>Enter benefits</b> on each card and type what you'll redeem a year, so its net value counts them.</p>` : '') +
-    `<p class="fee-hint">New card? Click <b>+ Sign-up bonus</b> under its name to see your first year with the bonus.</p>`;
+  const hint = (opts.hint || '') + (ownedCards.some(c => cardCredits(c).length)
+    ? `<p class="fee-hint">Click <b>Enter benefits</b> on each card and type what you'll redeem a year, so its net value counts them.</p>` : '');
   el.innerHTML = hint + ownedCards.map(c => {
-    const { pts: annualPts } = cardUses(rows, c);
-    const pointValue = cardCpp(c).cpp;
+    const annualPts = ptsOf(c);
+    const pointValue = cardCpp(c, tab).cpp;
     const earnedVal = annualPts * pointValue;
     const credits = cardCredits(c);
-    const use = creditUse[c.name] || {};
+    const use = (opts.cards ? tryCreditUse : creditUse)[c.name] || {};
     const id = 'fee-' + c.name.replace(/[^a-zA-Z0-9]/g, '-');
 
     const worth = credits.reduce((sum, cr) => sum + cr.amount, 0);
@@ -1095,7 +1170,8 @@ function renderFeeCoverage(rows) {
       <div class="fee-strip">
         <div>
           <div class="fee-name">${cardDot(c)}${c.name}</div>
-          <button type="button" class="fee-bonus-link" aria-expanded="${openBonus.has(c.name)}" aria-controls="${id}-bonus"></button>
+          ${withBonus ? `<button type="button" class="fee-bonus-link" aria-expanded="${openBonus.has(c.name)}" aria-controls="${id}-bonus"></button>` : ''}${
+          opts.cards ? `<button type="button" class="fee-try-remove" data-card="${c.name}">Remove</button>` : ''}
         </div>
         <div class="fee-stat"><div class="fee-label">${fmt0(annualPts)} pts/yr @ ${fmtCpp(pointValue).replace('/pt', '')}</div><div class="fee-v">$${fmt0(earnedVal)}</div></div>
         <div class="fee-stat"><div class="fee-label">+ Benefits</div>${credits.length
@@ -1108,7 +1184,7 @@ function renderFeeCoverage(rows) {
         <div class="fee-first fee-bonus-col"><div class="fee-label">= First year</div><span class="fee-first-pill"><span class="fee-first-val"></span></span></div>
       </div>
       <div class="fee-panels"><!-- the sign-up bonus box (left) and the benefits list (right), side by side when both are open -->
-      <div class="fee-bonus" id="${id}-bonus">
+      ${!withBonus ? '' : `<div class="fee-bonus" id="${id}-bonus">
         <div class="fee-bonus-title">Sign-up bonus <span>One-time, so it's only added to your first year</span></div>
         ${offerHTML(c)}
         ${isCashCard(c) ? '' : `
@@ -1123,7 +1199,7 @@ function renderFeeCoverage(rows) {
           <span class="fee-bonus-worth"></span>
         </div>
         <div class="fee-bonus-row total"><span>Bonus value</span><span></span><b class="fee-bonus-total"></b></div>
-      </div>
+      </div>`}
       ${credits.length ? `
       <div class="fee-credits" id="${id}-list">
         <div class="fee-credit head"><span>Benefit</span><span>Worth</span><span>Redeemed</span></div>
@@ -1137,7 +1213,7 @@ function renderFeeCoverage(rows) {
       </div>` : ''}
       </div>
     </div>`;
-  }).join('') + `
+  }).join('') + (!showTotal ? '' : `
     <div class="fee-total">
       <div class="fee-strip">
         <div class="fee-name">Total net value</div>
@@ -1148,8 +1224,15 @@ function renderFeeCoverage(rows) {
         <div class="fee-stat fee-bonus-col"><div class="fee-label">+ Sign-up bonuses</div><div class="fee-v fee-total-bonus"></div></div>
         <div class="fee-first fee-bonus-col"><div class="fee-label">= First year</div><span class="fee-first-pill"><span class="fee-first-val"></span></span></div>
       </div>
-    </div>`;
+    </div>`);
   updateFeeTotal();
+  syncBonus();
+  el.querySelectorAll('.fee-try-remove').forEach(btn => btn.addEventListener('click', () => {
+    cardsUnderReview.delete(btn.dataset.card);
+    forgetUnusedChoices();
+    renderUtilCards();
+    saveInputs();
+  }));
 
   el.querySelectorAll('.fee-card').forEach(cardEl => {
     const name = cardEl.dataset.card;
@@ -1164,15 +1247,17 @@ function renderFeeCoverage(rows) {
     cardEl.querySelectorAll('.fee-credit-use input').forEach(input => {
       input.addEventListener('input', function() {
         const dollars = parseFloat(this.value.replace(/[$,\s]/g, '')) || 0;
-        (creditUse[name] = creditUse[name] || {})[this.dataset.credit] = Math.min(+this.dataset.max, Math.max(0, dollars));
+        const store = benefitStore(cardEl);
+        (store[name] = store[name] || {})[this.dataset.credit] = Math.min(+this.dataset.max, Math.max(0, dollars));
+        if (store === tryCreditUse) saveInputs();
         updateFeeCard(cardEl);
         updateFeeTotal();
         renderSummaryTitle();
       });
-      input.addEventListener('blur', function() { const v = creditUse[name]?.[this.dataset.credit]; this.value = v ? fmt0(v) : ''; });
+      input.addEventListener('blur', function() { const v = benefitStore(cardEl)[name]?.[this.dataset.credit]; this.value = v ? fmt0(v) : ''; });
     });
     // Open or close the sign-up bonus box; typed points and dollars update the strip in place
-    cardEl.querySelector('.fee-bonus-link').addEventListener('click', function() {
+    cardEl.querySelector('.fee-bonus-link')?.addEventListener('click', function() {
       const isOpen = cardEl.classList.toggle('bonus-open');
       this.setAttribute('aria-expanded', isOpen);
       this.textContent = (isOpen ? '− ' : '+ ') + 'Sign-up bonus';
@@ -1181,17 +1266,19 @@ function renderFeeCoverage(rows) {
     });
     // "Use this" fills in the current offer; the boxes can still be changed
     cardEl.querySelector('.fee-offer-use')?.addEventListener('click', () => {
-      const o = CARDS.find(x => x.name === name).welcomeOffer;
-      signupBonus[name] = { pts: o.pts || 0, dollars: o.dollars || 0 };
+      signupBonus[name] = findOfferSplit(CARDS.find(x => x.name === name)); // also fills "as high as" offers
+      findSumDollars(name);
       cardEl.querySelectorAll('.fee-bonus input').forEach(i => { const v = signupBonus[name][i.dataset.field]; i.value = v ? fmt0(v) : ''; });
       updateFeeCard(cardEl);
       updateFeeTotal();
+      syncBonus();
     });
     cardEl.querySelectorAll('.fee-bonus input').forEach(input => {
       input.addEventListener('input', function() {
         (signupBonus[name] = signupBonus[name] || {})[this.dataset.field] = parseInt(this.value.replace(/[^0-9]/g, '')) || 0;
         updateFeeCard(cardEl);
         updateFeeTotal();
+        syncBonus();
       });
       input.addEventListener('blur', function() { const v = signupBonus[name]?.[this.dataset.field]; this.value = v ? fmt0(v) : ''; });
     });
@@ -1215,14 +1302,14 @@ function updateFeeTotal() {
   el.querySelector('.fee-total-bonus').textContent = `$${fmt0(t.bonus)}`;
   el.querySelector('.fee-first-val').textContent = `${first >= 0 ? '+' : '−'}$${fmt0(Math.abs(first))}`;
   el.classList.toggle('first-short', first < 0);
-  document.getElementById('fee-grid').classList.toggle('has-bonus', anyBonus());
+  document.getElementById('fee-grid').classList.remove('has-bonus'); // no sign-up bonus on Points Optimizer
 }
 
 // Totals for one fee coverage card (points value + benefits used − fee), updated in place as the
 // user types, so the inputs keep focus.
 function updateFeeCard(cardEl) {
   const c = CARDS.find(x => x.name === cardEl.dataset.card);
-  const benefits = Object.values(creditUse[c.name] || {}).reduce((sum, v) => sum + v, 0);
+  const benefits = Object.values(benefitStore(cardEl)[c.name] || {}).reduce((sum, v) => sum + v, 0);
   const net = +cardEl.dataset.earned + benefits - c.fee;
   const usedEl = cardEl.querySelector('.fee-ben-used');
   if (usedEl) usedEl.textContent = `$${fmt0(benefits)}`;
@@ -1236,27 +1323,29 @@ function updateFeeCard(cardEl) {
   cardEl.classList.add(cls);
   cardEl.querySelector('.fee-net-val').textContent = `${net >= 0 ? '+' : '−'}$${fmt0(Math.abs(net))}`;
   // Sign-up bonus columns, link and box
-  const bonus = bonusValue(c), first = net + bonus, b = signupBonus[c.name] || {};
+  const tab = cardEl.closest('#util-cards-container') ? 'util' : 'opt';
+  const bonus = bonusValue(c, tab), first = net + bonus, b = signupBonus[c.name] || {};
   cardEl.querySelector('.fee-bonus-v').textContent = bonus ? `$${fmt0(bonus)}` : '—';
   cardEl.querySelector('.fee-first-val').textContent = `${first >= 0 ? '+' : '−'}$${fmt0(Math.abs(first))}`;
   cardEl.classList.toggle('first-short', first < 0);
-  cardEl.querySelector('.fee-bonus-link').textContent = (cardEl.classList.contains('bonus-open') ? '− ' : '+ ') + 'Sign-up bonus'; // − while its box is open
+  const bonusLink = cardEl.querySelector('.fee-bonus-link');
+  if (bonusLink) bonusLink.textContent = (cardEl.classList.contains('bonus-open') ? '− ' : '+ ') + 'Sign-up bonus'; // − while its box is open
   const ptsWorth = cardEl.querySelector('[data-worth="pts"]');
-  if (ptsWorth) ptsWorth.textContent = `× ${+(cardCpp(c).cpp * 100).toFixed(2)}¢ = $${fmt0((b.pts || 0) * cardCpp(c).cpp)}`;
-  cardEl.querySelector('.fee-bonus-total').textContent = `$${fmt0(bonus)}`;
+  if (ptsWorth) ptsWorth.textContent = `× ${+(cardCpp(c, tab).cpp * 100).toFixed(2)}¢ = $${fmt0((b.pts || 0) * cardCpp(c, tab).cpp)}`;
+  const bonusTotal = cardEl.querySelector('.fee-bonus-total');
+  if (bonusTotal) bonusTotal.textContent = `$${fmt0(bonus)}`;
 }
 
 // Closing the "Net value per card" section closes every card's sign-up bonus box and benefits list,
 // so they're closed when it's opened again
-document.getElementById('fee-grid').closest('details').addEventListener('toggle', function() {
+document.getElementById('fee-grid').closest('details')?.addEventListener('toggle', function() { // not collapsible now
   if (this.open) return;
   openBenefits.clear(); openBonus.clear();
   this.querySelectorAll('.fee-card').forEach(card => {
     card.classList.remove('open', 'bonus-open');
     card.querySelector('.fee-ben-toggle')?.setAttribute('aria-expanded', 'false');
     const link = card.querySelector('.fee-bonus-link');
-    link.setAttribute('aria-expanded', 'false');
-    link.textContent = '+ Sign-up bonus';
+    if (link) { link.setAttribute('aria-expanded', 'false'); link.textContent = '+ Sign-up bonus'; }
   });
 });
 
@@ -1275,8 +1364,7 @@ function renderCardGuide(rows) {
     return `<div class="guide-row${used.length ? '' : ' unused'}">
       <div class="guide-card">${cardDot(c)}<span>${c.name}</span></div>
       <div class="guide-uses">${uses.length ? uses.join('') : '<span class="guide-none">Not needed for your current spend</span>'}</div>
-      <div class="guide-pts">${used.length ? fmt0(pts) + ' pts/yr' : ''}</div>
-    </div>`;
+    </div>`; // no pts/yr column
   }).join('');
 }
 
@@ -1305,7 +1393,8 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     // The wallet and monthly spend panels only feed the Optimizer, so hide them on other tabs
     document.querySelector('.main').classList.toggle('tab-utilization', btn.dataset.tab === 'utilization');
     document.querySelector('.summary-wrap').hidden = btn.dataset.tab === 'utilization'; // its totals are the Optimizer's
-    document.querySelector('.guide-wrap').hidden = btn.dataset.tab === 'utilization';   // its steps are the Optimizer's
+    document.getElementById('guide-optimizer').hidden = btn.dataset.tab === 'utilization'; // its steps are the Optimizer's
+    document.getElementById('guide-find').hidden = btn.dataset.tab !== 'utilization';      // Find a new card's own banner
     if (btn.dataset.tab === 'utilization') document.querySelector('.main').style.paddingTop = '24px';
     else document.querySelector('.main').style.paddingTop = '';
     if (btn.dataset.tab === 'utilization') renderUtilCards();
@@ -1316,222 +1405,750 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 // ─────────────────────────────────────────────────────────────
 // CARD UTILIZATION TAB
 // ─────────────────────────────────────────────────────────────
-let cardsUnderReview = new Set(); // card names currently shown in the utilization tab
+let cardsUnderReview = new Set(); // card names picked on Find a new card, in the order picked
+const TRY_MAX = 3; // cards that can be compared at once
 
+// "Find a new card" — up to three cards the user doesn't have yet, compared on the same spend. They enter
+// what they expect to spend a year (tryTotal); it's split by category (see tryMix) and each card earns
+// its own rates on it (caps included), valued with Find a new card's own redemption choices. Below: one
+// strip per card like Net $ value per card (points + benefits − annual fee = net value, then sign-up
+// bonus and first year), with the highest net value marked once two or more cards are compared.
 function renderUtilCards() {
-  renderRedeemList(); // cards under review add their currencies to "How you redeem points"
-  const container = document.getElementById('util-cards-container');
-  if (cardsUnderReview.size === 0) {
-    container.innerHTML = `<div class="util-empty">Pick a card below to see how well you're using it.</div>`;
-    return;
+  renderTryCards();
+}
+// The rows of "See how this was split", in the same order and nesting as Points Optimizer: the eight
+// categories, plus a row wherever any compared card earns more than its base rate (e.g. Delta
+// flights, Rideshare & transit). Every compared card is valued on the same rows and amounts.
+function tryLines(cards) {
+  const OTHER = { key: 'Other', cat: 'Other' };
+  const brands = new Set();
+  buildSpendLines(cards, new Set()).filter(l => !l.merchant).forEach(line =>
+    merchantLines(brandPath(line), line, cards).forEach(ml => { if (cards.some(c => lineRate(c, ml) > lineRate(c, line))) brands.add(ml.merchant); }));
+  const all = buildSpendLines(cards, brands);
+  const shownFold = l => cards.some(c => lineRate(c, l) > lineRate(c, OTHER));
+  const brandsOf = key => all.filter(l => l.merchant && !mockIsCruise(l) && parentKey(l) === key);
+  return [
+    ...all.filter(l => !l.merchant && !MOCK_FOLD.includes(l.key) && l.key !== 'Other')
+      .flatMap(p => [{ line: p }, ...brandsOf(p.key).map(line => ({ line, sub: true }))]),
+    ...all.filter(l => l.key === 'Other').map(line => ({ line })),
+    ...MOCK_FOLD.flatMap(k => [...all.filter(l => l.key === k && shownFold(l)), ...brandsOf(k)].map(line => ({ line, sub: true }))),
+    ...all.filter(mockIsCruise).map(line => ({ line, sub: true }))
+  ];
+}
+// the user enters one number, their expected annual spend (tryTotal), the same for every card.
+// It's split across categories by a spending mix, then each part earns the card's rate (caps included):
+// - their own mix, from the spend entered in Points Optimizer, when there is some
+// - otherwise a typical U.S. household's: BLS Consumer Expenditure Survey 2025 (released Oct 29, 2026),
+//   average yearly spend per household on what's usually paid by card: food away from home $4,142,
+//   food at home $6,491, gasoline and other fuels $2,503, public and other transportation $1,199
+//   (mostly airfare), other lodging $1,366, and the rest ($15,210: apparel, furnishings, personal care,
+//   housekeeping supplies, utilities, entertainment). Car rentals and streaming aren't broken out
+//   by BLS, so they sit in Other.
+const TYPICAL_MIX = { Dining: 4142, Sub_Grocery_Supermarkets: 6491, Gas: 2503, TravelFlights: 1199, TravelHotels: 1366, Other: 15210 };
+let trySplitOpen = false; // "See how this was split" is open
+// The user's own amounts a year per row, once they type one in "See how this was split":
+// { key: dollars }. null means the spend is split by a mix (see tryMix). Typing a new annual total
+// scales these amounts; "Reset" goes back to the mix.
+let tryCatSpend = null;
+let tryLast = null; // the last results drawn, so a typed category amount can start from the split shown
+// Any spend line by its key, including brand rows no wallet or compared card has right now
+let allLinesCache = null;
+function lineByKey(key) {
+  if (!allLinesCache) allLinesCache = buildSpendLines(CARDS, new Set(CARDS.flatMap(c => (c.merchantRates || []).map(m => m.merchant))));
+  return SPEND_LINES.find(l => l.key === key) || allLinesCache.find(l => l.key === key);
+}
+// Dollars a year for each row: { key: dollars }, and where the split came from ('custom', 'own'
+// or 'typical'; `fallback` is what Reset goes back to)
+function tryMix(rows) {
+  const keys = new Set(rows.map(r => r.line.key));
+  // An amount for a row the compared cards don't have counts in the row it belongs to: a brand in
+  // its category (Instacart → Supermarkets), anything left over in Other
+  const home = key => {
+    for (let k = key, guard = 0; k && guard < 5; guard++) {
+      if (keys.has(k)) return k;
+      const line = lineByKey(k);
+      k = line && line.merchant && !mockIsCruise(line) ? parentKey(line) : null;
+    }
+    return 'Other';
+  };
+  const gather = (store, ok = () => true) => {
+    const out = {};
+    Object.entries(store).forEach(([k, v]) => { if (v > 0 && ok(k)) out[home(k)] = (out[home(k)] || 0) + v; });
+    return out;
+  };
+  const own = gather(spend, k => SPEND_LINES.some(l => l.key === k));
+  const fallback = Object.values(own).some(v => v > 0) ? 'own' : 'typical';
+  if (tryCatSpend) return { source: 'custom', fallback, amounts: tryTotal ? gather(tryCatSpend) : {} };
+  const base = fallback === 'own' ? own : gather(TYPICAL_MIX);
+  const sum = Object.values(base).reduce((a, v) => a + v, 0);
+  return { source: fallback, fallback, amounts: Object.fromEntries(Object.entries(base).map(([k, v]) => [k, tryTotal * v / sum])) };
+}
+// Each row's amount and share, and for each card its rate, points and value per row and in total,
+// through the same allocation as the Optimizer (caps included)
+function tryResults(cards) {
+  const rows = tryLines(cards);
+  const mix = tryMix(rows);
+  rows.forEach(r => { r.annual = mix.amounts[r.line.key] || 0; r.by = {}; });
+  const total = rows.reduce((sum, r) => sum + r.annual, 0);
+  rows.forEach(r => { r.share = total ? r.annual / total : 0; });
+  const monthly = Object.fromEntries(rows.map(r => [r.line.key, r.annual / 12]));
+  const lines = rows.map(r => r.line);
+  const byCard = new Map(cards.map(card => {
+    const allocs = allocate([card], lines, monthly, 'util');
+    let pts = 0, value = 0;
+    rows.forEach(r => {
+      const a = allocs.get(r.line) || [];
+      const x = { rates: a.length ? a.map(y => y.rate) : [lineRate(card, r.line)], pts: a.reduce((s, y) => s + y.pts, 0), value: a.reduce((s, y) => s + y.value, 0) };
+      r.by[card.name] = x; pts += x.pts; value += x.value;
+    });
+    return [card.name, { pts, value }];
+  }));
+  return { rows, total, source: mix.source, fallback: mix.fallback, byCard };
+}
+// The picker reads "+ Add a card"; it's hidden once TRY_MAX cards are picked. It sits in the results table's "Cards to compare" row; each picked
+// card's column head has a Remove button.
+function showTryPicks(cards) {
+  const picker = document.getElementById('util-picker');
+  if (!picker) return;
+  picker.hidden = cards.length >= TRY_MAX;
+  picker.querySelector('input').placeholder = '+ Add a card'; // the table's label column is narrow
+}
+// The picker is built once (its typing and list are wired to it), so redrawing the table moves the
+// same element into the new "Cards to compare" cell rather than making a new one.
+function placeTryPicker(el) {
+  const picker = document.getElementById('util-picker'), slot = el.querySelector('.try-picker-slot');
+  if (picker && slot) slot.appendChild(picker);
+}
+function parkTryPicker() {
+  const picker = document.getElementById('util-picker'), home = document.getElementById('try-picker-home');
+  if (picker && home && picker.parentElement !== home) home.appendChild(picker);
+}
+// ── Results: one column per card ──────────────────────────────────────────────
+// Rows (under Cards to compare): Annual fee · Sign-up bonus · Benefits redeemed · How you redeem points ·
+// Points earned per year, the earn rate by category, then Annual value · First year value. Benefits and the sign-up bonus
+// start open, so their boxes can be filled in for every card side by side.
+// Net value a year = points value + benefits you'll use − annual fee; the sign-up bonus is one-time,
+// so it isn't added into net value; First year value = net value + sign-up bonus. Typing updates the numbers in place (the cursor stays).
+// A card whose points can't be valued yet (no way to redeem chosen) shows its points and "—".
+// Which sign-up bonus boxes apply to a card: { pts, dollars }. A box someone already filled in is
+// always shown, so a typed amount is never hidden.
+//  - Cash back cards (and co-brand cards whose rewards are cash, e.g. Prime Visa) have no points box.
+//  - With a known offer: points if it gives points (pts); cash / other value if it gives cash or
+//    credits (dollars), or mentions something with a dollar value of its own: a free night,
+//    companion fare, certificate, or a $ amount that isn't the spend needed (e.g. Delta Gold's
+//    "$250 statement credit", Hilton's "Free Night Reward"). Amounts in brackets just restate the
+//    points ("30,000 points ($300 in onboard credit)"), so they don't count.
+//  - An offer that varies by person ("As high as…") or no offer: points unless it's a cash back
+//    card; cash / other value for cash back cards and anything the offer text mentions as above
+//    (with no offer, both for points cards).
+function bonusFields(c) {
+  const cashBack = c.currency === 'cash' || (c.currency === 'cobrand' && CASH_LIKE_PROGRAMS.includes(c.program));
+  const o = c.welcomeOffer;
+  if (!o) return { pts: !cashBack, dollars: true };
+  const text = (o.text || '').replace(/\([^)]*\)/g, '').replace(/(spend|after|on up to|up to)\s+\$[\d,]+/gi, '');
+  const extras = /\$\d|free night|companion|certificate/i.test(text);
+  if (o.upTo) return { pts: !cashBack, dollars: cashBack || extras };
+  return { pts: !cashBack && o.pts > 0, dollars: o.dollars > 0 || extras };
+}
+// the sign-up bonus split by kind of reward, so each gets its own box in Find a new card:
+// pts (points or miles), cash (cash bonus or statement credit), nights (free nights), companion
+// (companion fare), other (gift cards, travel credits, flight certificates). `dollars`, which the
+// totals use, is the sum of the four dollar kinds.
+const BONUS_DOLLAR_KINDS = ['cash', 'nights', 'companion', 'other'];
+// Which kinds are in the card's offer (a card with no offer: points, and cash)
+function findBonusKinds(c) {
+  const fits = bonusFields(c), o = c.welcomeOffer;
+  const cashCard = c.currency === 'cash' || (c.currency === 'cobrand' && CASH_LIKE_PROGRAMS.includes(c.program));
+  if (!o) return { pts: fits.pts, cash: true };
+  const t = o.text || '';
+  const cashAmt = findOfferCash(c), otherReward = BONUS_OTHER_RX.test(t);
+  return {
+    pts: fits.pts,
+    cash: /cash back|statement credit/i.test(t) || (cashCard && !otherReward),
+    nights: /free night/i.test(t),
+    companion: /companion/i.test(t),
+    other: otherReward || (o.dollars || 0) > cashAmt,
+  };
+}
+// rewards that aren't cash, free nights or companion fares: gift cards, store credit, a free
+// membership, travel credits, flight certificates
+const BONUS_OTHER_RX = /gift card|certificate|dashpass|instacart credit|for hotels/i;
+// The offer's cash bonus or statement credit in dollars ("$200 statement credit", "$250 cash back";
+// a cash back card's whole dollar bonus, e.g. "60,000 points ($600)")
+function findOfferCash(c) {
+  const o = c.welcomeOffer || {}, t = o.text || '';
+  const cashCard = c.currency === 'cash' || (c.currency === 'cobrand' && CASH_LIKE_PROGRAMS.includes(c.program));
+  const found = [...t.matchAll(/\$([\d,]+) (?:cash back|statement credit)/gi)].reduce((a, m) => a + parseInt(m[1].replace(/,/g, '')), 0);
+  return cashCard && !found && !BONUS_OTHER_RX.test(t) ? (o.dollars || 0) : found;
+}
+// "Use this": the offer's amounts, by kind (free nights and companion fares have no amount to fill in)
+function findOfferSplit(c) {
+  const o = c.welcomeOffer, cash = findOfferCash(c);
+  return { pts: o.pts || findUpToPts(c), cash, other: Math.max(0, (o.dollars || 0) - cash) };
+}
+// An offer that varies by person ("As high as 100,000 points", "As high as 80,000 Delta miles and a
+// $250 statement credit"): the highest points it names, which "Use this" fills in
+function findUpToPts(c) {
+  const o = c.welcomeOffer || {};
+  if (!o.upTo) return 0;
+  const m = (o.text || '').match(/as high as ([\d,]+)\s+(?:[A-Z][\w&-]*\s+)*(?:points|miles)/i);
+  return m ? parseInt(m[1].replace(/,/g, '')) : 0;
+}
+// The card's bonus by kind; an amount saved before the split (one `dollars` box) goes in its first dollar box
+function findBonusSplit(c) {
+  const b = signupBonus[c.name] || {};
+  if (b.dollars && !BONUS_DOLLAR_KINDS.some(k => b[k])) {
+    const kinds = findBonusKinds(c), first = BONUS_DOLLAR_KINDS.find(k => kinds[k]) || 'cash';
+    b[first] = b.dollars;
+    signupBonus[c.name] = b;
   }
-
-  container.innerHTML = '';
-  cardsUnderReview.forEach(cardName => {
-    const card = CARDS.find(c => c.name === cardName);
-    if (!card) return;
-
-    // Same lines the Optimizer uses, with this card's home-merchant rows
-    const lines = buildSpendLines([card], utilSplitSet(cardName));
-    if (!cardSpend[cardName]) cardSpend[cardName] = {};
-    const cs = cardSpend[cardName];
-    const blockId = 'util-block-' + cardName.replace(/[^a-zA-Z0-9]/g, '-');
-
-    const block = document.createElement('div');
-    block.className = 'util-card-block';
-    block.innerHTML = `
-      <div class="util-card-header">
-        <div>
-          <h4>${card.name}</h4>
-          <div class="util-spend-sub">${ISSUER_NAMES[card.issuer] || card.issuer} · $${card.fee}/yr annual fee${cardCpp(card, 'util').pending ? '' : ` · ${fmtCpp(cardCpp(card, 'util').cpp)} (${cardCpp(card, 'util').label})`}</div>
-        </div>
-        <div class="util-actions">
-          <select class="util-swap-select" data-card="${cardName}" aria-label="Change card">
-            <option value="">Change card…</option>
-          </select>
-          <button class="util-remove-btn" data-card="${cardName}">Remove</button>
-        </div>
-      </div>
-      <div class="util-grid">
-        <div class="util-spend-panel">
-          <div class="util-panel-title">Monthly spend on this card</div>
-          <div id="${blockId}-rows"></div>
-        </div>
-        <div>
-          <div class="util-credits-panel">
-            <div class="util-panel-title">Other card benefits</div>
-            ${(card.perks && card.perks.length) ? card.perks.map(p => `
-            <div class="util-credit-row">
-              <span class="util-credit-icon">✦</span>
-              <span>${p}</span>
-            </div>`).join('') : `
-            <div class="util-credit-row">
-              <span class="util-credit-icon">✦</span>
-              <span>No additional statement credits or perks beyond points earning.</span>
-            </div>`}
-            <p class="util-credits-note">
-              These perks aren't included in the dollar total below yet — shown here for reference while we figure out how to value them.
-            </p>
-          </div>
-          <div id="${blockId}-result"></div>
-        </div>
-      </div>
-    `;
-    container.appendChild(block);
-
-    // Populate the swap dropdown: all cards grouped by issuer, excluding ones already under review
-    const swapSel = block.querySelector('.util-swap-select');
-    const byIssuer = {};
-    CARDS.filter(c => c.name === cardName || !cardsUnderReview.has(c.name)).forEach(c => {
-      (byIssuer[c.issuer] = byIssuer[c.issuer] || []).push(c);
-    });
-    Object.keys(byIssuer).sort().forEach(issuerCode => {
-      const group = document.createElement('optgroup');
-      group.label = ISSUER_NAMES[issuerCode] || issuerCode;
-      byIssuer[issuerCode].sort((a,b) => a.name.localeCompare(b.name)).forEach(c => {
-        const opt = document.createElement('option');
-        opt.value = c.name;
-        opt.textContent = c.name;
-        if (c.name === cardName) opt.disabled = true; // already showing this one
-        group.appendChild(opt);
-      });
-      swapSel.appendChild(group);
-    });
-
-    document.getElementById(`${blockId}-rows`).innerHTML = lines.map(line => {
-      const rate = lineRate(card, line);
-      // Travel rows: say which way of booking the rate assumes, and what the other way earns
-      let sub = '';
-      if (line.travelType && PORTAL_TYPES.includes(line.travelType)) { // rideshare & transit has no way to choose
-        const opts = travelOptions(card, line);
-        const best = bestTravelOption(card, line);
-        sub = opts.length === 1
-          ? (merchantRate(card, line) ? `booked direct with ${line.merchant}` : 'booked direct (no travel site)')
-          : `best: ${best.channel === 'direct' ? 'book direct' : 'via ' + best.label} · ` +
-            opts.filter(o => o.channel !== best.channel).map(o => `${o.rate}x ${o.channel === 'direct' ? 'direct' : 'via ' + o.label}`).join(' · ');
-      }
-      // Capped rate: say how far it goes, and what it drops to
-      const ci = capIndex(card, line, line.travelType ? bestTravelOption(card, line).channel : null);
-      if (ci >= 0) {
-        const cap = card.caps[ci];
-        const shared = cap.categories.length > 1 ? ' (shared)' : '';
-        sub += `${sub ? ' · ' : ''}${rate}x on first ${capText(cap)}${shared}, then ${cap.rateAfter}x`;
-      }
-      // Brand lines for this card alone (not the wallet: the tabs are independent), and "Undo split"
-      // on a split-out brand
-      sub += brandNoteLines(line, [card], utilSplitSet(cardName)).map(bl => brandNote(bl, [card], `data-card="${cardName}"`, card)).join('');
-      if (isSplitBrand(line)) {
-        const from = line.travelType ? TRAVEL_LABELS[line.travelType] : line.sub || line.cat;
-        sub += `${sub ? ' · ' : ''}split out of ${from.toLowerCase()} · <button type="button" class="brand-unsplit" data-card="${cardName}" data-brand="${line.merchant}" data-parent="${parentKey(line)}">Undo split</button>`;
-      }
-      return `
-      <div class="spend-row">
-        <span class="spend-label">${line.label}${sub ? `<span class="spend-sub">${sub}</span>` : ''}</span>
-        <div class="util-spend-row-rate">
-          <span class="rate-badge ${rateClass(rate)}">${rate}x</span>
-          <div class="spend-input-wrap">
-            <span>$</span>
-            <input type="number" class="util-spend-input" data-card="${cardName}" data-cat="${line.key}" value="${cs[line.key] || ''}" min="0" step="10">
-          </div>
-        </div>
-      </div>
-    `;
-    }).join('');
-
-    block.querySelectorAll('.util-spend-input').forEach(input => {
-      input.addEventListener('input', function() {
-        // Each row keeps its own amount; a split-out brand doesn't change All other
-        cardSpend[this.dataset.card][this.dataset.cat] = Math.max(0, parseFloat(this.value) || 0);
-        renderUtilResult(card, cardSpend[this.dataset.card], blockId);
-      });
-    });
-
-    renderUtilResult(card, cs, blockId);
-  });
-
-  // Remove buttons
-  container.querySelectorAll('.util-remove-btn').forEach(btn => {
-    btn.addEventListener('click', function() {
-      cardsUnderReview.delete(this.dataset.card);
-      forgetUnusedChoices();
-      renderUtilCards();
-    });
-  });
-
-  // Swap-card dropdowns — change which card a block represents without losing entered spend
-  container.querySelectorAll('.util-swap-select').forEach(sel => {
-    sel.addEventListener('change', function() {
-      if (!this.value) return;
-      const oldName = this.dataset.card;
-      const newName = this.value;
-      if (oldName === newName) return;
-
-      // Carry over spend on the lines every card has; home-merchant rows belong to the old card so we leave them behind
-      const oldSpend = cardSpend[oldName] || {};
-      const carried = {};
-      buildSpendLines([]).forEach(line => { if (oldSpend[line.key]) carried[line.key] = oldSpend[line.key]; });
-      cardSpend[newName] = carried;
-
-      // Rebuild the Set in the same order, swapping oldName -> newName in place
-      const ordered = Array.from(cardsUnderReview).map(n => n === oldName ? newName : n);
-      cardsUnderReview = new Set(ordered);
-      forgetUnusedChoices();
-
-      renderUtilCards();
-    });
+  return b;
+}
+function findSumDollars(name) {
+  const b = signupBonus[name];
+  if (b) b.dollars = BONUS_DOLLAR_KINDS.reduce((a, k) => a + (b[k] || 0), 0);
+}
+let tryResultsState = null; // { cards, ptsOf, pendingOf } of the table on screen
+const tryCollapsed = new Set(); // closed rows of the results: 'bonus', 'ben' (both open to start)
+// `earnsOf(card)` gives the card's earn rate per category, as in the split table's Earns column:
+// [{ label, sub, text }] ("Dining", "3X @ 4.2%"), listed under its points.
+// `spend` is { box, split }: the Expected annual spend box (with "See how this was split") for the
+// Points earned label, and the split (a section of its own, under the results table; empty when closed).
+// the card's name without its bank in front ("Chase Sapphire Preferred" → "Sapphire Preferred"),
+// since the bank is shown above it
+const findShortName = c => {
+  for (const p of [ISSUER_NAMES[c.issuer], c.issuer]) if (p && c.name.startsWith(p + ' ')) return c.name.slice(p.length + 1);
+  return c.name;
+};
+// the results table's columns are as wide as the comparison table's, so each value sits under its card
+function findSyncVerdictCols() {
+  const box = document.getElementById('util-cards-container');
+  const main = box && box.querySelector('.try-results'), vt = box && box.querySelector('.try-verdict-table');
+  if (!main || !vt) return;
+  const ths = main.querySelectorAll('thead th'), cols = vt.querySelectorAll('col');
+  ths.forEach((th, i) => { if (cols[i]) cols[i].style.width = th.getBoundingClientRect().width + 'px'; });
+  vt.style.width = main.getBoundingClientRect().width + 'px';
+}
+window.addEventListener('resize', findSyncVerdictCols);
+// the sign-up offers in every column made as tall as the tallest, so the first box under
+// them (Points or miles, or Cash bonus) starts at the same height everywhere
+function findEqualizeOffers() {
+  const offers = [...document.querySelectorAll('#util-cards-container tr.try-row-bonus .fee-offer')];
+  offers.forEach(o => { o.style.minHeight = ''; });
+  const tallest = Math.max(0, ...offers.map(o => o.getBoundingClientRect().height));
+  offers.forEach(o => { o.style.minHeight = `${tallest}px`; });
+}
+window.addEventListener('resize', findEqualizeOffers);
+// one white rounded shape with a soft shadow behind the table body (from
+// Sign-up bonus down), kept the same size as the body as rows open, close or wrap
+const findPanelObserver = new ResizeObserver(() => findSizePanelBg());
+function findSizePanelBg() {
+  const main = document.querySelector('#util-cards-container .try-results');
+  const panel = main && main.closest('.try-results-panel');
+  if (!panel || !main.tBodies[0]) return;
+  let bg = panel.querySelector(':scope > .soft-bg');
+  if (!bg) { bg = document.createElement('div'); bg.className = 'soft-bg'; panel.prepend(bg); }
+  const tb = main.tBodies[0].getBoundingClientRect(), p = panel.getBoundingClientRect();
+  Object.assign(bg.style, { top: `${tb.top - p.top}px`, left: `${tb.left - p.left}px`, width: `${tb.width}px`, height: `${tb.height}px` });
+}
+// a compact bar of the compared cards that slides in at the top once the
+// full-size cards have scrolled off, lined up with the table's columns
+function findBuildMiniBar() {
+  let bar = document.getElementById('find-mini');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'find-mini'; bar.className = 'find-mini';
+    bar.innerHTML = '<div class="find-mini-grid"></div>';
+    document.body.appendChild(bar);
+  }
+  const main = document.querySelector('#util-cards-container .try-results');
+  const grid = bar.firstChild;
+  findPickerHome(); // the picker may be in the bar: put it back before the bar is redrawn
+  if (!main || !main.tHead) { grid.innerHTML = ''; findPlaceMiniBar(); return; }
+  grid.innerHTML = [...main.tHead.querySelectorAll('th')].map(th => {
+    if (th.classList.contains('try-pick-head')) return '<div class="mini-slot"><span class="mini-label">Cards to compare</span></div>';
+    if (th.classList.contains('try-add-head')) return '<div class="mini-slot mini-add"></div>'; // the "+ Add a card" picker moves here while the bar shows
+    const cc = th.querySelector('.find-cc');
+    if (!cc) return '<div class="mini-slot"></div>';
+    const color = [...cc.classList].find(k => /^find-cc-\d$/.test(k)) || '';
+    const text = sel => (th.querySelector(sel) || {}).textContent || '';
+    const value = text('.try-res-mini').replace(' to you', '');
+    return `<div class="mini-slot"><div class="find-cc ${color}">
+      <div class="mini-top"><span class="mini-bank">${text('.try-res-bank')}</span>${th.classList.contains('try-best') ? '<span class="mini-best">Best for you</span>' : ''}</div>
+      <div class="mini-name">${text('.try-res-name')}</div>
+      <div class="mini-bottom"><span class="mini-sub">${text('.try-res-fee b')} fee${value ? ` · ${value}` : ''}</span><button type="button" class="mini-remove" data-card="${th.dataset.card}">Remove</button></div>
+    </div></div>`;
+  }).join('');
+  findPlaceMiniBar();
+}
+function findPlaceMiniBar() {
+  const bar = document.getElementById('find-mini');
+  const main = document.querySelector('#util-cards-container .try-results');
+  if (!bar) return;
+  if (!main || !main.tHead || !main.offsetParent) { bar.classList.remove('show'); findPickerHome(); return; }
+  const ths = [...main.tHead.querySelectorAll('th')];
+  const head = main.tHead.getBoundingClientRect(), table = main.getBoundingClientRect();
+  // shown as soon as the full-size cards' bank names scroll off the top (or the row itself, with no cards)
+  const bank = main.tHead.querySelector('.try-res-bank');
+  const show = (bank ? bank.getBoundingClientRect().bottom : head.bottom) < 0 && table.bottom > 140;
+  bar.classList.toggle('show', show);
+  Object.assign(bar.firstChild.style, { marginLeft: `${ths[0].getBoundingClientRect().left}px`, gridTemplateColumns: ths.map(t => `${t.getBoundingClientRect().width}px`).join(' ') });
+  // "+ Add a card": in the bar while it shows, back in the table when it doesn't
+  const picker = document.getElementById('util-picker'), add = bar.querySelector('.mini-add');
+  if (show && picker && add && !picker.hidden) { if (picker.parentElement !== add) add.appendChild(picker); }
+  else findPickerHome();
+}
+// Puts the "+ Add a card" picker back in its slot in the table, if it's in the compact bar
+function findPickerHome() {
+  const picker = document.getElementById('util-picker'), bar = document.getElementById('find-mini');
+  if (!picker || !bar || !bar.contains(picker)) return;
+  const slot = document.querySelector('#util-cards-container .try-picker-slot') || document.getElementById('try-picker-home');
+  if (slot) slot.appendChild(picker);
+}
+window.addEventListener('scroll', findPlaceMiniBar, { passive: true });
+window.addEventListener('resize', findPlaceMiniBar);
+document.addEventListener('click', e => {
+  if (e.target.closest('.tab-btn')) setTimeout(findPlaceMiniBar);
+  // Remove on a compact card does what the full-size card's Remove does
+  const mini = e.target.closest('.mini-remove');
+  if (mini) document.querySelector(`#util-cards-container .fee-try-remove[data-card="${CSS.escape(mini.dataset.card)}"]`)?.click();
+});
+// in each earn-rate row, mark the card(s) with the highest rate, so only
+// those show in black
+function findMarkTopRates() {
+  document.querySelectorAll('#util-cards-container tr.try-earn-row').forEach(tr => {
+    const tds = [...tr.querySelectorAll('td[data-card]')];
+    const rateOf = td => parseFloat((td.querySelector('.try-rate') || {}).textContent) || 0;
+    const max = Math.max(...tds.map(rateOf));
+    tds.forEach(td => td.classList.toggle('mono-top', max > 0 && rateOf(td) === max));
   });
 }
-
-function renderUtilResult(card, cs, blockId) {
-  // Travel assumes each type is booked this card's better way; spend over a cap earns the cap's rateAfter
-  const annualPts = [...allocate([card], buildSpendLines([card], utilSplitSet(card.name)), cs, 'util').values()].flat().reduce((sum, a) => sum + a.pts, 0);
-  // Value per point for this card's own currency and Card utilization's redemption choice
-  const { cpp: effectiveCpp, label: currencyLabel, pending } = cardCpp(card, 'util');
-  if (pending) {
-    document.getElementById(`${blockId}-result`).innerHTML = `
-    <div class="util-result-bar">
-      <div>
-        <div class="util-result-label">Points earned/yr</div>
-        <div class="util-result-pts">${fmt0(annualPts)} pts · choose how you redeem ${pendingCurrencies([card], 'util')[0]} under “How you redeem points” to see their value</div>
+// the Expected annual spend box is just wide enough for its number, and widens as it's typed
+function findSizeSpend() {
+  const input = document.getElementById('try-total');
+  if (input) input.style.width = `calc(${Math.max(input.value.length, 3)}ch + 14px)`;
+}
+['input', 'focusout', 'change'].forEach(t => document.addEventListener(t, e => { if (e.target.id === 'try-total') setTimeout(findSizeSpend); }));
+function renderTryResults(el, cards, ptsOf, pendingOf, earnsOf, spend) {
+  tryResultsState = { cards, ptsOf, pendingOf };
+  el.classList.remove('fee-grid', 'has-bonus');
+  const id = c => 'try-' + c.name.replace(/[^a-zA-Z0-9]/g, '-');
+  const num = v => v ? fmt0(v) : '';
+  const cells = fn => cards.map(c => `<td data-card="${c.name}">${fn(c)}</td>`).join('');
+  // Under the points row, an "Earn rate by category" heading, then one row per category: the category on the left, each card's earn rate in
+  // its column, in alternating shades. Every card has the same categories, in the same order.
+  const earns = new Map(cards.map(c => [c.name, earnsOf(c)]));
+  const earnRows = (cards.length && earns.get(cards[0].name) || []).map((e, i) => `
+      <tr class="try-earn-row${e.sub ? ' sub' : ''}"><th scope="row">${e.label}</th>${cards.map(c => `<td data-card="${c.name}">${earns.get(c.name)[i].text}</td>`).join('')}</tr>`).join('');
+  const points = c => {
+    const cpp = cardCpp(c, 'util');
+    return pendingOf(c)
+      ? `<div class="try-res-v">—</div><div class="try-res-sub">${fmt0(ptsOf(c))} pts · choose how you redeem ${cpp.row ? cpp.row.name : 'them'} above</div>`
+      : `<div class="try-res-v">$${fmt0(ptsOf(c) * cpp.cpp)}</div><div class="try-res-sub">${fmt0(ptsOf(c))} pts @ ${fmtCpp(cpp.cpp).replace('/pt', '')}</div>`;
+  };
+  const benefits = c => {
+    const credits = cardCredits(c);
+    if (!credits.length) return `<div class="try-res-v">$0</div><div class="try-res-sub">None to track</div>`;
+    const use = tryCreditUse[c.name] || {};
+    const worth = credits.reduce((sum, cr) => sum + cr.amount, 0);
+    return `<div class="try-res-v try-ben-used"></div><div class="try-res-sub">of $${fmt0(worth)} you could use</div>
+      <div class="try-res-list">
+        <div class="fee-credit head"><span>Benefit</span><span>Worth</span><span>You'll use</span></div>
+        ${credits.map((cr, i) => `
+        <div class="fee-credit">
+          <label for="${id(c)}-cr${i}">${cr.name}</label>
+          <span class="fee-credit-max">$${fmt0(cr.amount)}</span>
+          <span class="fee-credit-use">$<input id="${id(c)}-cr${i}" class="try-credit-in" type="text" inputmode="decimal" autocomplete="off" value="${use[cr.text] ? fmt0(use[cr.text]) : ''}" data-card="${c.name}" data-max="${cr.amount}" data-credit="${cr.text}" aria-label="Dollars a year you'll use of the ${c.name}'s ${cr.text}"></span>
+        </div>`).join('')}
+      </div>`;
+  };
+  const bonus = c => {
+    const b = findBonusSplit(c);
+    const kinds = findBonusKinds(c);
+    // the offer first, then a box for each kind of reward in it, then the bonus's total value
+    const dollarRow = (field, label) => !kinds[field] && !b[field] ? '' : `<div class="try-bonus-row">
+          <label for="${id(c)}-b${field}">${label}</label>
+          <span class="fee-bonus-in">$<input id="${id(c)}-b${field}" class="try-bonus-in" type="text" inputmode="numeric" autocomplete="off" data-card="${c.name}" data-field="${field}" value="${num(b[field])}"></span>
+          <span></span>
+        </div>`;
+    return `<div class="try-bonus-cell">${offerHTML(c)}
+      <div class="try-res-list">
+        ${!kinds.pts && !b.pts ? '' : `<div class="try-bonus-row">
+          <label for="${id(c)}-bpts">Points or miles</label>
+          <span class="fee-bonus-in"><input id="${id(c)}-bpts" class="try-bonus-in" type="text" inputmode="numeric" autocomplete="off" data-card="${c.name}" data-field="pts" value="${num(b.pts)}"> pts</span>
+          <span class="fee-bonus-worth" data-worth="pts"></span>
+        </div>`}
+        ${dollarRow('cash', 'Cash bonus or statement credit')}
+        ${dollarRow('nights', '$ value to you of free nights')}
+        ${dollarRow('companion', '$ value to you of companion fare')}
+        ${dollarRow('other', '$ value to you of other rewards<small>Gift cards, travel credits, flight certificates</small>')}
       </div>
+      <div class="try-bonus-total"><span>Total value</span><span class="try-res-v try-bonus-v"></span></div></div>`;
+  };
+  // the label column, then the cards' columns at equal widths
+  const cols = `<colgroup><col class="try-res-label-col">${'<col>'.repeat(cards.length)}</colgroup>`;
+  // Sign-up bonus and Benefits redeemed open and close from their label: closed, a
+  // row shows only its total (the offer and boxes, or the benefit list, are hidden)
+  // The label with a blue − (open) or + (closed) before it (the whole label toggles), then its note.
+  const toggle = (sec, label, note) => {
+    const open = !tryCollapsed.has(sec);
+    return `<button type="button" class="try-collapse" data-sec="${sec}" aria-expanded="${open}"><span class="chev" aria-hidden="true"></span>${label}</button>
+      <small>${note}</small>`;
+  };
+  const shut = sec => tryCollapsed.has(sec) ? ' collapsed' : '';
+  // Row 2, How you redeem points: a points card's currency with a menu of its ways to redeem (this
+  // tab's own choices, one per currency, so two cards on the same currency share it); a fixed-value
+  // card shows its value and kind (Cash back, Loyalty program).
+  const choices = TAB_CHOICES.util();
+  const redeem = c => {
+    const { program, via } = cardProgram(c, 'util');
+    const hasRow = !(c.currency === 'cash' && program === c.program) && VALUATION.some(v => v.program === program);
+    if (!hasRow) return `<div class="try-res-v">${fmtCpp(cardCpp(c, 'util').cpp)}</div><div class="try-res-sub">${redeemKind(c)} · fixed value</div>`;
+    const row = valuationRow(program, [c.name, via].filter(Boolean), 'util');
+    const current = choices[program];
+    const keys = Object.keys(REDEEM_STYLES).filter(k => row[k] != null);
+    const options = (current ? '' : '<option value="" selected disabled>Select One</option>')
+      + keys.map(k => `<option value="${k}"${k === current ? ' selected' : ''}>${titleCase(styleLabel(row, k))} · ${row[k].toFixed(2)}¢</option>`).join('');
+    return `<div class="redeem-item try-redeem-item">
+      <label for="${id(c)}-redeem">${row.name}</label>
+      <select id="${id(c)}-redeem" data-program="${program}" class="try-redeem-sel${current ? '' : ' unset'}">${options}</select>
     </div>`;
+  };
+  // Row 1, Cards to compare: the label, then the picker (hidden at TRY_MAX); each card's column head
+  // has its name and a Remove button
+  const pickHead = `<th scope="row" class="try-pick-head">Cards to compare<small>Pick up to ${TRY_MAX} cards</small></th>`;
+  // an empty "+ Add a card" column while there's room for another card
+  const addHead = cards.length < TRY_MAX ? `<th scope="col" class="try-add-head"><div class="try-add-box"><div class="try-picker-slot"></div><small>${cards.length ? 'Add another to compare' : 'Pick a card to see what it would be worth to you'}</small></div></th>` : '';
+  const spare = addHead ? TRY_MAX - cards.length : 0; // card columns not yet used (the add slot, then empty ones), so there are always TRY_MAX
+  parkTryPicker(); // keep the picker out of the old table while it's replaced
+  if (!cards.length) {
+    el.innerHTML = `<div class="table-panel try-results-panel"><table class="try-results try-results-empty">
+      <colgroup><col class="try-res-label-col">${'<col>'.repeat(TRY_MAX)}</colgroup>
+      <thead><tr>${pickHead}${addHead}${'<th scope="col" class="try-empty-head"></th>'.repeat(TRY_MAX - 1)}</tr></thead>
+    </table></div>`;
+    placeTryPicker(el);
+    findBuildMiniBar(); // clear the compact bar when no cards are left
     return;
   }
-  const cppLabel = `${fmtCpp(effectiveCpp)} (${currencyLabel})`;
-
-  const earnedVal = annualPts * effectiveCpp;
-  const net = earnedVal - card.fee;
-  const covered = net >= 0;
-
-  document.getElementById(`${blockId}-result`).innerHTML = `
-    <div class="util-result-bar ${covered ? 'covered' : 'short'}">
-      <div>
-        <div class="util-result-label">Points earned/yr</div>
-        <div class="util-result-pts">${fmt0(annualPts)} pts · $${fmt0(earnedVal)} @ ${cppLabel}</div>
-      </div>
-      <div>
-        <div class="util-result-label">Net vs $${card.fee} fee</div>
-        <div class="util-result-val">${net >= 0 ? '+' : '−'}$${fmt0(Math.abs(net))}</div>
-      </div>
+  el.innerHTML = `<div class="table-panel try-results-panel"><table class="try-results">
+    ${cols}
+    <thead><tr>${pickHead}${cards.map((c, i) => `<th scope="col" data-card="${c.name}" class="try-card-head"><div class="find-cc find-cc-${i + 1}"><div class="find-cc-top"><span class="try-res-bank">${ISSUER_NAMES[c.issuer] || c.issuer}</span><span class="try-res-best">Best for you</span></div><span class="try-res-name">${findShortName(c)}</span><div class="find-cc-bottom"><div><span class="try-res-fee"><b>$${fmt0(c.fee)}</b> annual fee</span><span class="try-res-mini"></span></div><button type="button" class="fee-try-remove" data-card="${c.name}">Remove</button></div></div></th>`).join('')}${addHead}${'<th scope="col" class="try-empty-head"></th>'.repeat(Math.max(0, spare - 1))}</tr></thead>
+    <tbody>
+      <tr class="try-res-open try-row-bonus${shut('bonus')}"><th scope="row">${toggle('bonus', 'Sign-up bonus', 'One-time, so it isn\'t in the annual value')}</th>${cells(bonus)}</tr>
+      <tr class="try-res-open try-row-ben${shut('ben')}"><th scope="row">${toggle('ben', 'Benefits', 'Enter what you\'ll use each year')}</th>${cells(benefits)}</tr>
+      <tr class="try-row-redeem"><th scope="row">How you redeem points<small>Sets what each card's points are worth</small></th>${cells(redeem)}</tr>
+      <tr class="try-row-pts"><th scope="row">Points earned per year${spend.box}</th>${cells(points)}</tr>
+      ${earnRows ? `<tr class="try-earn-head"><th scope="colgroup" colspan="${cards.length + 1}">Earn rate by category</th></tr>${earnRows}` : ''}
+    </tbody>
+  </table></div>
+  <section class="try-verdict" aria-label="Your results">
+    <div class="try-verdict-head">
+      <span class="try-verdict-kicker">Your results</span>
+      <h3>What each card is worth to <em>you</em></h3>
+      <p class="try-verdict-basis"></p>
     </div>
-  `;
+    <table class="try-verdict-table">
+      <colgroup><col>${'<col>'.repeat(cards.length)}${'<col>'.repeat(spare)}</colgroup>
+      <tbody>
+        <tr class="vt-annual"><th scope="row">Annual value<small>Points + benefits you'll use − annual fee</small></th>${cards.map(c => `
+          <td data-card="${c.name}"><div class="try-tile"><span class="try-tile-best">Best for you</span><div class="try-tile-v"></div><div class="try-tile-empty"></div></div></td>`).join('')}${'<td></td>'.repeat(spare)}</tr>
+        <tr class="vt-first"><th scope="row">First year value<small>Annual value + sign-up bonus</small></th>${cards.map(c => `
+          <td data-card="${c.name}"><div class="try-tile"><div class="try-tile-v"></div></div></td>`).join('')}${'<td></td>'.repeat(spare)}</tr>
+      </tbody>
+    </table>
+  </section>
+  ${spend.split}`;
+  // every body row gets an empty cell under the "+ Add a card" column
+  if (addHead) el.querySelectorAll('.try-results tbody tr').forEach(tr => {
+    const span = tr.querySelector('[colspan]');
+    if (span) span.colSpan += spare; else tr.insertAdjacentHTML('beforeend', '<td class="try-add-col"></td>'.repeat(spare));
+  });
+  if (addHead) el.querySelector('.try-results colgroup').insertAdjacentHTML('beforeend', '<col class="try-add-colw">'.repeat(spare));
+  placeTryPicker(el);
+  updateTryResults();
+  if (el.dataset.wired) return;
+  // Wired once: the table is redrawn into the same container
+  el.dataset.wired = '1';
+  el.addEventListener('change', e => {
+    // a way to redeem a currency: this tab's choice, for every card on that currency
+    const sel = e.target.closest('.try-redeem-sel');
+    if (!sel) return;
+    TAB_CHOICES.util()[sel.dataset.program] = sel.value;
+    recalc();
+    renderUtilCards();
+    saveInputs();
+  });
+  el.addEventListener('input', e => {
+    const input = e.target;
+    const name = input.dataset.card;
+    if (input.classList.contains('try-credit-in')) {
+      // dollars a year ("$1,200" or "60"), capped at what the benefit is worth
+      const dollars = parseFloat(input.value.replace(/[$,\s]/g, '')) || 0;
+      (tryCreditUse[name] = tryCreditUse[name] || {})[input.dataset.credit] = Math.min(+input.dataset.max, Math.max(0, dollars));
+    } else if (input.classList.contains('try-bonus-in')) {
+      (signupBonus[name] = signupBonus[name] || {})[input.dataset.field] = parseInt(input.value.replace(/[^0-9]/g, '')) || 0;
+      findSumDollars(name); // the total of the dollar boxes
+    } else return;
+    updateTryResults();
+    saveInputs();
+  });
+  el.addEventListener('focusout', e => {
+    const input = e.target, name = input.dataset.card;
+    if (input.classList.contains('try-credit-in')) { const v = tryCreditUse[name]?.[input.dataset.credit]; input.value = v ? fmt0(v) : ''; }
+    if (input.classList.contains('try-bonus-in')) { const v = signupBonus[name]?.[input.dataset.field]; input.value = v ? fmt0(v) : ''; }
+  });
+  el.addEventListener('click', e => {
+    const fold = e.target.closest('.try-collapse');
+    if (fold) {
+      // open or close a row in place; remembered while the page is open
+      const sec = fold.dataset.sec, open = tryCollapsed.has(sec);
+      open ? tryCollapsed.delete(sec) : tryCollapsed.add(sec);
+      fold.setAttribute('aria-expanded', open);
+      fold.closest('tr').classList.toggle('collapsed', !open);
+      return;
+    }
+    const use = e.target.closest('.fee-offer-use'), remove = e.target.closest('.fee-try-remove');
+    if (use) {
+      // "Use this": fill in the card's current offer; the boxes can still be changed
+      const name = use.closest('td').dataset.card;
+      signupBonus[name] = findOfferSplit(CARDS.find(x => x.name === name)); // by kind
+      findSumDollars(name);
+      el.querySelectorAll(`.try-bonus-in[data-card="${name}"]`).forEach(i => { const v = signupBonus[name][i.dataset.field]; i.value = v ? fmt0(v) : ''; });
+      updateTryResults();
+      saveInputs();
+    }
+    if (remove) {
+      cardsUnderReview.delete(remove.dataset.card);
+      forgetUnusedChoices();
+      renderUtilCards();
+      saveInputs();
+    }
+  });
 }
+// The numbers that change as benefits and bonuses are typed: benefits used, net value, bonus value,
+// and which card has the highest net value (needs two or more cards that can be valued; a tie marks none)
+function updateTryResults() {
+  const table = document.querySelector('#util-cards-container .try-results');
+  if (!table || !tryResultsState) return;
+  const { cards, ptsOf, pendingOf } = tryResultsState;
+  const nets = cards.map(c => {
+    const cpp = cardCpp(c, 'util').cpp, pending = pendingOf(c);
+    const used = Object.values(tryCreditUse[c.name] || {}).reduce((a, v) => a + v, 0);
+    const net = ptsOf(c) * cpp + used - c.fee;
+    const cellsOf = sel => table.querySelector(`${sel} td[data-card="${CSS.escape(c.name)}"]`);
+    const ben = cellsOf('tr.try-row-ben').querySelector('.try-ben-used');
+    if (ben) ben.textContent = `$${fmt0(used)}`;
+    const first = net + bonusValue(c, 'util');
+    const money = v => `${v >= 0 ? '+' : '−'}$${fmt0(Math.abs(v))}`;
+    const vt = table.closest('#util-cards-container').querySelector('.try-verdict-table');
+    const tile = vt.querySelector(`tr.vt-annual td[data-card="${CSS.escape(c.name)}"]`), firstTile = vt.querySelector(`tr.vt-first td[data-card="${CSS.escape(c.name)}"]`);
+    [tile, firstTile].forEach(t => t.classList.toggle('pending', pending));
+    tile.classList.toggle('short', !pending && net < 0);
+    firstTile.classList.toggle('short', !pending && first < 0);
+    tile.querySelector('.try-tile-v').textContent = pending ? '' : money(net);
+    firstTile.querySelector('.try-tile-v').textContent = pending ? '—' : money(first);
+    const prog = cardProgram(c, 'util').program, progRow = VALUATION.find(v => v.program === prog);
+    tile.querySelector('.try-tile-empty').textContent = pending
+      ? `Choose how you redeem ${progRow ? progRow.name : 'its points'} above to see this.`
+      : !tryTotal ? 'Add your expected annual spend above to count points.' : '';
+    table.querySelector(`thead th[data-card="${CSS.escape(c.name)}"] .try-res-mini`).textContent = pending ? '' : `${money(net)}/yr to you`;
+    const bonusCell = cellsOf('tr.try-row-bonus'), b = signupBonus[c.name] || {};
+    bonusCell.querySelector('.try-bonus-v').textContent = pending && b.pts ? '—' : `$${fmt0(bonusValue(c, 'util'))}`;
+    const worth = bonusCell.querySelector('[data-worth="pts"]');
+    if (worth) worth.textContent = pending ? '' : `× ${+(cpp * 100).toFixed(2)}¢ = $${fmt0((b.pts || 0) * cpp)}`;
+    return pending ? null : Math.round(net); // whole dollars, as shown: amounts that look tied are tied
+  });
+  const valued = nets.filter(n => n !== null), max = Math.max(...valued);
+  const best = valued.length >= 2 && valued.filter(n => n === max).length === 1 ? nets.indexOf(max) : -1;
+  const box = table.closest('#util-cards-container');
+  box.querySelectorAll('thead th[data-card], .try-verdict-table td[data-card]').forEach(x => x.classList.toggle('try-best', best >= 0 && x.dataset.card === cards[best].name));
+  const basis = box.querySelector('.try-verdict-basis');
+  if (basis) basis.textContent = `Based on $${fmt0(tryTotal)} a year in spend, the benefits you said you'll use, and how you redeem points.`;
+  findEqualizeOffers();
+  findSyncVerdictCols();
+  findSizeSpend();
+  findMarkTopRates();
+  const softTable = document.querySelector('#util-cards-container .try-results');
+  if (softTable) { findPanelObserver.disconnect(); findPanelObserver.observe(softTable); findSizePanelBg(); }
+  findBuildMiniBar();
+}
+function renderTryCards() {
+  const el = document.getElementById('util-cards-container');
+  if (!el) return;
+  const cards = [...cardsUnderReview].map(n => CARDS.find(c => c.name === n)).filter(Boolean).slice(0, TRY_MAX);
+  showTryPicks(cards);
+  if (!cards.length) {
+    renderTryResults(el, [], () => 0, () => false, () => []); // just the Cards to compare row
+    return;
+  }
+  const many = cards.length > 1;
+  // How you redeem points is the results table's second row (Find a new card's own choices, separate from Points Optimizer)
+  const cpps = new Map(cards.map(c => [c.name, cardCpp(c, 'util')]));
+  const pendingOf = c => !!cpps.get(c.name).pending;
+  const res = tryLast = tryResults(cards);
+  const total = tryTotal;
+  // Earns, for every card: the multiplier and what it's worth back at the card's point value
+  // ("3X @ 4.2%" for 3X at 1.4¢; cash back "1.5X @ 1.5%" at 1¢). Until a way to redeem is chosen,
+  // points cards show only the multiplier.
+  const backPct = (c, r) => +(r * cpps.get(c.name).cpp * 100).toFixed(1);
+  const rateFmt = (c, r) => pendingOf(c) ? `${+r.toFixed(1)}X` : `${+r.toFixed(1)}X<span class="try-at"> @ </span>${backPct(c, r)}%`;
+  // A color tier per multiplier, for the earn rate rows: 1X, 2X, 3X, 4X, 5X and up (1.5X counts as 2X)
+  const rateTier = r => r < 1.5 ? 1 : r < 2.5 ? 2 : r < 3.5 ? 3 : r < 4.5 ? 4 : 5;
+  const rateText = (c, rs) => [...new Set(rs)].map(r => `<span class="try-rate tier-${rateTier(r)}">${rateFmt(c, r)}</span>`).join(' → ');
+  // the Total row: average rate over all the spend, and its % back
+  const totalRate = c => `≈${rateFmt(c, avgOf(c))}`;
+  const avgOf = c => res.total ? res.byCard.get(c.name).pts / res.total : 0;
+  const pct = s => !s ? '0%' : s >= 0.095 ? Math.round(s * 100) + '%' : (Math.round(s * 1000) / 10) + '%';
+  // Until a way to redeem is chosen, points can't be valued: no dollar amounts yet
+  const money = (c, v) => pendingOf(c) ? '—' : '$' + fmt0(v);
+  const FALLBACK_NAME = { own: 'your Points Optimizer split', typical: 'a typical household\'s split' };
+  const sourceText = {
+    custom: `Split the way you set it in the table below. <button type="button" class="try-split-reset">Reset to ${FALLBACK_NAME[res.fallback]}</button>`,
+    own: 'Split the way you spend, from what you entered in Points Optimizer. Change any category below.',
+    typical: 'Split like a typical U.S. household\'s card spending (BLS Consumer Expenditure Survey, 2025). Change any category below, or enter your spend in Points Optimizer to use your own mix.'
+  }[res.source];
+  // "See how this was split": one table for every card, each row's annual spend in a box the user can
+  // change. One card: Earns and Annual value columns; several: Earns and Annual value groups.
+  const box = r => `<span class="split-box">$<input id="try-cat-${r.line.key}" class="split-input try-input" type="text" inputmode="numeric" autocomplete="off" data-key="${r.line.key}" value="${r.annual ? fmt0(r.annual) : ''}" placeholder="0" aria-label="Annual spend on ${shortLabel(r.line).toLowerCase()}"></span>`;
+  // Comparing cards: Earns for every card side by side, then Annual value for every card side by side.
+  // The highest value in a row is bold (none on a tie or while a card's points can't be valued yet).
+  const groupStart = i => i === 0 ? ' try-group-start' : '';
+  const topOf = vals => {
+    if (cards.some(pendingOf)) return -1;
+    const max = Math.max(...vals);
+    return max > 0 && vals.filter(v => v === max).length === 1 ? vals.indexOf(max) : -1;
+  };
+  const sideBySide = (rates, values) => {
+    const top = topOf(values);
+    return cards.map((c, i) => `<td class="num earns${groupStart(i)}">${rates[i]}</td>`).join('')
+      + cards.map((c, i) => `<td class="num${groupStart(i)}${i === top ? ' try-win' : ''}">${money(c, values[i])}</td>`).join('');
+  };
+  const cardCells = r => many
+    ? sideBySide(cards.map(c => rateText(c, r.by[c.name].rates)), cards.map(c => r.by[c.name].value))
+    : `<td class="num earns">${rateText(cards[0], r.by[cards[0].name].rates)}</td><td class="num">${money(cards[0], r.by[cards[0].name].value)}</td>`;
+  const totalCells = many
+    ? sideBySide(cards.map(totalRate), cards.map(c => res.byCard.get(c.name).value))
+    : `<td class="num earns">${totalRate(cards[0])}</td><td class="num">${money(cards[0], res.byCard.get(cards[0].name).value)}</td>`;
+  // Column heads name the card without its bank ("Sapphire Preferred"); the full name is in the tooltip
+  const shortName = c => c.name.replace(/^(Chase|Citi|Capital One|Amex|American Express|Bank of America|Discover|Wells Fargo|U\.S\. Bank) /, '');
+  const cardHeads = cards.map((c, i) => `<th class="try-card-col${groupStart(i)}" title="${c.name}">${shortName(c)}</th>`).join('');
+  // Column widths (%): Category just wide enough for its names; Share and Annual spend fixed; the
+  // Earns columns ("2X @ 2.4%") get more room than the Annual value columns
+  const [catPct, sharePct, spendPct] = many ? [14, 7, 12] : [20, 14, 18];
+  const rest = 100 - catPct - sharePct - spendPct, n = cards.length;
+  const earnsPct = rest * 0.58 / n, valuePct = rest * 0.42 / n;
+  const col = w => `<col style="width:${w.toFixed(3)}%">`;
+  const cols = `<colgroup>${col(catPct)}${col(sharePct)}${col(spendPct)}${col(earnsPct).repeat(n)}${col(valuePct).repeat(n)}</colgroup>`;
+  const head = many
+    ? `<tr><th rowspan="2">Category</th><th rowspan="2">Share</th><th rowspan="2">Annual spend</th><th colspan="${cards.length}" class="try-group-head try-group-start">Earns</th><th colspan="${cards.length}" class="try-group-head try-group-start">Annual value</th></tr><tr>${cardHeads}${cardHeads}</tr>`
+    : '<tr><th>Category</th><th>Share</th><th>Annual spend</th><th>Earns</th><th>Annual value</th></tr>';
+  const splitTable = () => `
+    <div class="table-panel try-table${many ? ' try-compare' : ''}"><table>
+      ${cols}
+      <thead>${head}</thead>
+      <tbody>${res.rows.map(r => `
+        <tr class="${r.sub ? 'in-group' : ''}">
+          <td class="cat-name">${shortLabel(r.line)}</td>
+          <td class="num">${pct(r.share)}</td>
+          <td class="num">${box(r)}</td>
+          ${cardCells(r)}
+        </tr>`).join('')}
+        <tr class="total-row"><td>Total</td><td class="num">100%</td><td class="num">$${fmt0(res.total)}</td>${totalCells}</tr>
+      </tbody>
+    </table></div>`;
+  // Expected annual spend sits in the Points earned per year label (one amount for every card): the box,
+  // then "See how this was split", which opens the split as its own section under the results table
+  // (where it comes from, and the table) and scrolls down to it; the section has a Hide button.
+  const hasSpend = total || tryCatSpend;
+  const spendBox = `
+    <div class="try-spend-in">
+      <label for="try-total">Enter expected annual spend on the card</label>
+      <span class="try-total-box">$<input id="try-total" class="split-input try-input" type="text" inputmode="numeric" autocomplete="off" value="${total ? fmt0(total) : ''}" placeholder="0"><span class="try-total-unit">a year</span></span>
+      ${hasSpend ? `<button type="button" class="try-split-toggle" aria-controls="try-split">See it split by category</button>` : ''}
+    </div>`;
+  const spendSplit = hasSpend && trySplitOpen ? `
+    <section class="try-split-section" id="try-split">
+      <div class="try-split-head">
+        <div class="section-head"><h2>How your expected annual spend was split</h2></div>
+        <button type="button" class="try-split-hide">Hide</button>
+      </div>
+      <p class="fee-hint">${sourceText}</p>
+      ${splitTable()}
+    </section>` : '';
+  // The results: one column per card
+  renderTryResults(el, cards, c => res.byCard.get(c.name).pts, pendingOf,
+    c => res.rows.map(r => ({ label: shortLabel(r.line), sub: r.sub, text: rateText(c, r.by[c.name].rates) })),
+    { box: spendBox, split: spendSplit });
+}
+// Typing an amount: keep it, redraw, and put the cursor back.
+//  - A category's box (data-key): the split becomes the user's own, starting from the amounts shown,
+//    and the annual total becomes the sum of the categories.
+//  - The annual total: with the user's own split, every category scales to the new total (the
+//    rounding goes to the biggest one); 0 keeps the split for the next total typed.
+document.addEventListener('input', e => {
+  const input = e.target.closest('.try-input');
+  if (!input) return;
+  const amount = parseInt(input.value.replace(/[^0-9]/g, '')) || 0;
+  const sum = () => Object.values(tryCatSpend).reduce((a, v) => a + v, 0);
+  if (input.dataset.key) {
+    // Always start from the amounts on screen (all 0 while the total is 0). A row can show more than
+    // one saved amount: one for a row that's gone (e.g. Delta flights, after removing the Delta card)
+    // counts in the row it belongs to (Flights). Starting from what's shown means the box sets the
+    // whole amount you see, so clearing Flights really clears it.
+    const wasMix = !tryCatSpend;
+    tryCatSpend = Object.fromEntries((tryLast ? tryLast.rows : []).filter(r => r.annual > 0).map(r => [r.line.key, Math.round(r.annual)]));
+    const keys = Object.keys(tryCatSpend); // a mix's shares in whole dollars that still add up to the total
+    if (wasMix && keys.length) tryCatSpend[keys.reduce((a, k) => tryCatSpend[k] > tryCatSpend[a] ? k : a)] += tryTotal - sum();
+    tryCatSpend[input.dataset.key] = amount;
+    tryTotal = sum();
+  } else {
+    // A total of 0 (e.g. the box emptied to type a new number) keeps the user's split for the next one
+    if (tryCatSpend && amount > 0 && sum() > 0) {
+      const old = sum();
+      Object.keys(tryCatSpend).forEach(k => { tryCatSpend[k] = Math.round(tryCatSpend[k] * amount / old); });
+      const biggest = Object.keys(tryCatSpend).reduce((a, k) => tryCatSpend[k] > tryCatSpend[a] ? k : a);
+      tryCatSpend[biggest] += amount - sum();
+    } else if (amount > 0) tryCatSpend = null;
+    tryTotal = amount; // one amount for every card
+  }
+  renderTryCards();
+  saveInputs();
+  const again = document.getElementById(input.id);
+  if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+});
+
+// "See how this was split" opens the split under the results table and scrolls to it; Hide closes it
+document.addEventListener('click', e => {
+  if (e.target.closest('.try-split-hide')) { trySplitOpen = false; renderTryCards(); return; }
+  if (!e.target.closest('.try-split-toggle')) return;
+  trySplitOpen = true;
+  renderTryCards();
+  document.getElementById('try-split')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+// Reset: back to the mix (Points Optimizer's or a typical household's), keeping the annual total
+document.addEventListener('click', e => {
+  if (!e.target.closest('.try-split-reset')) return;
+  tryCatSpend = null;
+  renderTryCards();
+  saveInputs();
+});
+
 
 // ─────────────────────────────────────────────────────────────
 // SAVED INPUTS
 // ─────────────────────────────────────────────────────────────
 // Everything the user enters is kept in this browser (localStorage), so it's there next time they
 // open Stackwise: wallet, monthly spend, split-out brands, redemption choices, benefits they'll use,
-// sign-up bonuses, and the Card utilization tab's cards, spend and splits. Nothing leaves the browser.
+// and Find a new card's cards, annual spend (and own split by category), redemption choices, benefits and
+// sign-up bonuses. Nothing leaves the browser.
 const SAVE_KEY = 'stackwise-inputs-v1';
 let inputsLoaded = false; // don't save until saved inputs are read, or a blank page could overwrite them
 function saveInputs() {
   if (!inputsLoaded) return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
-      owned: [...owned], spend, splitBrands: [...splitBrands], redeemByProgram, creditUse, signupBonus,
-      cardsUnderReview: [...cardsUnderReview], cardSpend, utilRedeemByProgram,
-      utilSplits: Object.fromEntries(Object.entries(utilSplits).map(([name, set]) => [name, [...set]]))
+      owned: [...owned], spend, splitBrands: [...splitBrands], redeemByProgram, creditUse, tryCreditUse, signupBonus,
+      cardsUnderReview: [...cardsUnderReview], tryTotal, tryCatSpend, utilRedeemByProgram
     }));
   } catch (e) { /* storage full or turned off: inputs just aren't kept */ }
 }
@@ -1546,47 +2163,46 @@ function loadInputs() {
   spend = saved.spend || {};
   (saved.splitBrands || []).forEach(b => splitBrands.add(b));
   redeemByProgram = saved.redeemByProgram || {};
-  // Card utilization's own choices; saved inputs from before the tabs were separated start with a
-  // copy of the shared ones (then each tab keeps only its own cards' currencies)
+  // Find a new card's own choices; saved inputs from before the tabs were separated start with a copy of
+  // the shared ones (then each tab keeps only its own cards' currencies)
   utilRedeemByProgram = saved.utilRedeemByProgram || { ...redeemByProgram };
   creditUse = saved.creditUse || {};
+  tryCreditUse = saved.tryCreditUse || {};
   // Redeemed amounts saved under a perk's full text (before 2026-11-06) move to the credit's name
   Object.values(creditUse).forEach(use => Object.keys(use).forEach(k => {
     const name = creditName(k);
     if (name !== k) { if (!(name in use)) use[name] = use[k]; delete use[k]; }
   }));
   signupBonus = saved.signupBonus || {};
-  cardsUnderReview = new Set((saved.cardsUnderReview || []).filter(known));
-  cardSpend = saved.cardSpend || {};
-  Object.entries(saved.utilSplits || {}).forEach(([name, brands]) => { utilSplits[name] = new Set(brands); });
+  cardsUnderReview = new Set((saved.cardsUnderReview || []).filter(known).slice(0, TRY_MAX));
+  // Find a new card keeps one annual amount for every card it compares. Inputs saved before cards could be
+  // compared (2026-12-07) had one per card ({ cardName: { total } }): the picked card's carries over.
+  tryTotal = saved.tryTotal || [...cardsUnderReview].map(n => saved.cardSpend?.[n]?.total).find(v => v > 0) || 0;
+  tryCatSpend = saved.tryCatSpend || null; // the user's own split by category, if they set one
   // Online grocery used to be a row of its own: its saved amount moves into Supermarkets.
   const OLD_ONLINE = 'Sub_Grocery_Online_grocery', SUPERMARKETS = 'Sub_Grocery_Supermarkets';
-  [spend, ...Object.values(cardSpend)].forEach(store => {
-    if (store[OLD_ONLINE]) store[SUPERMARKETS] = (store[SUPERMARKETS] || 0) + store[OLD_ONLINE];
-    delete store[OLD_ONLINE];
-  });
+  if (spend[OLD_ONLINE]) spend[SUPERMARKETS] = (spend[SUPERMARKETS] || 0) + spend[OLD_ONLINE];
+  delete spend[OLD_ONLINE];
   // Store rows (Whole Foods, Amazon…) used to be rows of their own. Amounts saved in them stay
   // split out, so nothing typed before is lost.
   const brandOf = key => CARDS.flatMap(c => c.merchantRates || []).find(m => m.line !== 'Travel' && merchKey(m.merchant) === key);
   const keepSplit = (store, set) => Object.keys(store).forEach(k => { const m = k.startsWith('Merch_') && store[k] > 0 && brandOf(k); if (m) set.add(m.merchant); });
   keepSplit(spend, splitBrands);
-  Object.entries(cardSpend).forEach(([name, cs]) => keepSplit(cs, utilSplitSet(name)));
   forgetUnusedChoices(); // choices saved before 2026-11-06 could outlive their cards
 }
 // "Clear all": after a confirm, empty the inputs of the tab you're on, and save that.
-//  - Points Optimizer: wallet, monthly spend, split-out brands, benefits, sign-up bonuses.
-//  - Card utilization: the cards under review, their spend and split-outs.
+//  - Points Optimizer: wallet, monthly spend, split-out brands, benefits.
+//  - Find a new card: the picked cards, the annual spend, benefits and sign-up bonuses.
 // Each tab's redemption choices go with it; the other tab is left alone.
 function clearAllInputs() {
   const onUtil = document.querySelector('.main').classList.contains('tab-utilization');
   if (!confirm(onUtil
-    ? 'Clear all your inputs on Card utilization? This removes the cards you are reviewing, their spend and redemption choices.'
+    ? 'Clear all your inputs on Find a new card? This removes the cards you picked, the annual spend, benefits and sign-up bonuses.'
     : 'Clear all your inputs on Points Optimizer? This removes your cards, spend, redemption choices and benefits.')) return;
   if (onUtil) {
-    cardsUnderReview = new Set(); cardSpend = {}; utilRedeemByProgram = {};
-    Object.keys(utilSplits).forEach(k => delete utilSplits[k]);
+    cardsUnderReview = new Set(); tryTotal = 0; tryCatSpend = null; utilRedeemByProgram = {}; tryCreditUse = {}; signupBonus = {};
   } else {
-    owned = new Set(); spend = {}; creditUse = {}; signupBonus = {}; redeemByProgram = {};
+    owned = new Set(); spend = {}; creditUse = {}; redeemByProgram = {};
     splitBrands.clear(); newRowNotes = []; removedRows.clear(); openBenefits.clear(); openBonus.clear();
   }
   buildWallet(); refreshSpendLines(); recalc();
@@ -1630,10 +2246,81 @@ dataReady
     });
     initCardPicker('util-picker', {
       exclude: c => cardsUnderReview.has(c.name),
-      onPick: c => { cardsUnderReview.add(c.name); renderUtilCards(); }
+      onPick: c => { if (cardsUnderReview.size < TRY_MAX) cardsUnderReview.add(c.name); renderUtilCards(); saveInputs(); } // up to TRY_MAX to compare
     });
     buildWallet();
     buildSpend();
     recalc();
     initInfoButton('val-source-btn', 'val-source');
+    document.querySelector('.tab-btn[data-tab="utilization"]').click(); // Find a new card is the first tab and opens first
   });
+
+// ─────────────────────────────────────────────────────────────
+// four sections, each with a status
+// ─────────────────────────────────────────────────────────────
+// Each section's status, shown on its heading. The next thing to do is "current" (blue); finished
+// sections are "done" (green). Net $ value per card's status says what the wallet earns a year, in
+// place of the deleted summary banner.
+function renderSteps() {
+  if (!CARDS || !SPEND_LINES) return; // the card data loads after the page
+  const walletCards = CARDS.filter(c => owned.has(c.name));
+  const n = walletCards.length;
+  const pending = n ? pendingCurrencies(walletCards) : [];
+  const moSpend = SPEND_LINES.reduce((sum, l) => sum + (spend[l.key] || 0), 0);
+  const st = {
+    1: { done: n > 0, text: n ? `${n} card${n > 1 ? 's' : ''} added` : 'No cards yet', need: 'your cards' },
+    2: { done: n > 0 && !pending.length, need: 'how you redeem',
+         text: !n ? 'Add a card first' : pending.length === 1 ? `Choose for ${pending[0]}` : pending.length ? `Choose for ${pending.length} types of points` : 'All chosen' },
+    3: { done: moSpend > 0, text: moSpend ? `$${fmt0(moSpend)}/mo entered` : 'No spend yet', need: 'your spend' },
+  };
+  const missing = [1, 2, 3].filter(i => !st[i].done).map(i => st[i].need);
+  const net = missing.length ? 0 : walletNet();
+  st[4] = { done: !missing.length,
+            text: missing.length ? 'Needs ' + (missing.length > 1 ? missing.slice(0, -1).join(', ') + ' and ' + missing[missing.length - 1] : missing[0])
+              : net >= 0 ? `You earn $${fmt0(net)} a year` : `You lose $${fmt0(-net)} a year` };
+  const current = [1, 2, 3, 4].find(i => !st[i].done);
+  for (let i = 1; i <= 4; i++) {
+    const section = document.getElementById('step-' + i);
+    section.classList.toggle('done', st[i].done);
+    section.classList.toggle('current', i === current);
+    section.querySelector('.step-status').textContent = (st[i].done && i < 4 ? '✓ ' : '') + st[i].text;
+  }
+}
+
+// rows that come and go with the wallet. The eight default rows are always there. A row is
+// added on its own, with no "Split out", when a wallet card earns more than its base rate there:
+// - a brand (Instacart, Whole Foods, Delta, Lyft, Costco, Costco gas…) when its card earns more there
+//   than on the row the brand belongs to
+// - Wholesale clubs, Rideshare & transit, Online shopping or In-store & other when a card earns more
+//   there than on Other (otherwise that spend just counts in Other)
+// When the card leaves the wallet, the row goes and its amount moves back into the row above it.
+const mockIsCruise = l => !!l.merchant && l.cat === 'Travel' && !l.travelType;
+const MOCK_OTHER_LINE = { key: 'Other', cat: 'Other', label: 'Other' };
+// Move a folded line's amount into Other
+function mockFold(key) {
+  spend.Other = (spend.Other || 0) + (spend[key] || 0);
+  spend[key] = 0;
+  mockSplitLines.delete(key);
+}
+function mockAutoRows(cards) {
+  // Brands
+  const baseLines = buildSpendLines(cards, new Set()).filter(l => !l.merchant);
+  const want = new Set();
+  baseLines.forEach(line => merchantLines(brandPath(line), line, cards).forEach(ml => {
+    if (cards.some(c => merchantRate(c, ml) && lineRate(c, ml) > lineRate(c, line))) want.add(ml.merchant);
+  }));
+  const changed = [...splitBrands].some(b => !want.has(b)) || [...want].some(b => !splitBrands.has(b));
+  [...splitBrands].filter(b => !want.has(b)).forEach(b => {
+    const line = SPEND_LINES.find(l => l.merchant === b);
+    if (line) foldBack(b, parentKey(line), spend);
+    splitBrands.delete(b);
+  });
+  want.forEach(b => splitBrands.add(b));
+  if (changed) refreshSpendLines();
+  // Wholesale clubs, Rideshare & transit, Online shopping, In-store & other
+  MOCK_FOLD.forEach(key => {
+    const line = SPEND_LINES.find(l => l.key === key);
+    if (line && cards.some(c => lineRate(c, line) > lineRate(c, MOCK_OTHER_LINE))) mockSplitLines.add(key);
+    else if (mockSplitLines.has(key) || spend[key] > 0) mockFold(key);
+  });
+}

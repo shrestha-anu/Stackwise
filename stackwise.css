@@ -104,7 +104,6 @@ input[type="number"] {
   letter-spacing: -.02em;
 }
 .wordmark .dot { width: 24px; height: 24px; border-radius: 7px; background: var(--accent); display: inline-block; }
-.nav-tag { font-size: 13px; color: var(--muted); letter-spacing: .06em; }
 
 .tab-bar { display: flex; gap: 4px; flex: 1; align-self: stretch; }
 .tab-btn {
@@ -123,6 +122,7 @@ input[type="number"] {
   color: var(--text2);
   cursor: pointer;
 }
+.tab-btn[hidden] { display: none; } /* Card utilization is hidden while it is WIP */
 .tab-btn:hover { color: var(--ink); }
 .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 /* Room for the label in bold, so a tab is the same width whether or not it's the active one (and
@@ -134,7 +134,7 @@ input[type="number"] {
 /* ── Intro guide: a hero banner above Your inputs saying what Stackwise is for, then the steps in order ── */
 .guide-wrap { max-width: 1280px; margin: 0 auto; padding: 24px 32px 0; }
 .guide {
-  padding: 34px 34px 30px;
+  padding: 22px 34px 20px;
   background: var(--accent);
   color: #FFFFFF;
   border: 2px solid var(--ink);
@@ -143,10 +143,10 @@ input[type="number"] {
 }
 .guide-intro h2 { font: 900 clamp(30px, 4.2vw, 48px)/1.04 var(--display); letter-spacing: -.035em; word-spacing: .08em; }
 .guide-intro h2 em { font-style: normal; color: #7DF0C0; }
-.guide-intro p { margin-top: 14px; font: 400 clamp(13px, calc(1.6vw - 2.35px), 18px)/1.4 var(--display); letter-spacing: .005em; word-spacing: .14em; }
+.guide-intro p { margin-top: 8px; font: 400 clamp(13px, calc(1.6vw - 2.35px), 18px)/1.4 var(--display); letter-spacing: .005em; word-spacing: .14em; }
 /* Each step is only as wide as its text needs (title on one line, description on two); the space
    left over is shared equally between steps and arrows */
-.guide-steps { list-style: none; display: flex; justify-content: space-between; align-items: center; margin-top: 26px; }
+.guide-steps { list-style: none; display: flex; justify-content: space-between; align-items: center; margin-top: 18px; }
 .guide-steps > li { flex: none; }
 .guide-steps > li:nth-child(1) .tile-text { width: 192px; }
 .guide-steps > li:nth-child(3) .tile-text { width: 158px; }
@@ -158,7 +158,7 @@ input[type="number"] {
 .tile-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .guide-tile strong { font-size: 16px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
 .guide-tile small { font-size: 13.5px; line-height: 1.45; color: rgba(255,255,255,.85); }
-.tile-icon { flex: none; width: 60px; height: 60px; }
+.tile-icon { flex: none; width: 50px; height: 50px; }
 .tile-icon svg { display: block; width: 100%; height: 100%; stroke-width: .8; }
 .guide-results .tile-icon { color: #7DF0C0; }
 /* Four across only fits at full width; below that, two by two, then one per row on phones */
@@ -436,10 +436,9 @@ input[type="number"] {
 .spend-item label { font-size: 13px; color: var(--text2); }
 .spend-item label .card-dot { width: 7px; height: 7px; margin-right: 6px; }
 .spend-tile input[type="number"] { width: 76px; height: 24px; border-radius: 6px; }
-/* No up/down arrows on spend amounts (Monthly spend and Card utilization): amounts are typed */
-.spend-tile input[type="number"], .util-spend-input { -moz-appearance: textfield; appearance: textfield; }
-.spend-tile input[type="number"]::-webkit-inner-spin-button, .spend-tile input[type="number"]::-webkit-outer-spin-button,
-.util-spend-input::-webkit-inner-spin-button, .util-spend-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+/* No up/down arrows on spend amounts: amounts are typed */
+.spend-tile input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+.spend-tile input[type="number"]::-webkit-inner-spin-button, .spend-tile input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .spend-removed { margin-top: 4px; font-size: 12px; line-height: 1.35; color: var(--warn-text); }
 /* Rows a newly added card brings in flash briefly, then keep a "New" tag until filled in */
 @keyframes row-flash { from { background: #C4CCFF; } to { background: transparent; } }
@@ -876,83 +875,9 @@ input[type="number"] {
   font-size: 14px;
 }
 
-/* ── Card utilization tab ── */
+/* ── Find a new card tab ── */
 .util-picker { max-width: 420px; }
 
-.util-card-block {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 18px;
-  margin-bottom: 20px;
-  background: var(--panel);
-  border-radius: 16px;
-}
-.util-card-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px; }
-.util-card-header h4 { font-family: var(--display); font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
-.util-spend-sub { font-size: 12px; color: var(--muted); }
-.util-actions { display: flex; gap: 8px; align-items: center; }
-.util-actions select { width: auto; height: 34px; font-size: 13px; }
-.util-remove-btn {
-  height: 34px;
-  padding: 0 16px;
-  background: var(--surface);
-  border: 2px solid var(--ink);
-  border-radius: 999px;
-  font-family: var(--body);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.util-remove-btn:hover { background: var(--warn-bg); border-color: var(--warn); color: var(--warn-text); }
-
-.util-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; }
-@media (max-width: 900px) { .util-grid { grid-template-columns: 1fr; } }
-.util-spend-panel, .util-credits-panel { padding: 14px 16px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; }
-.util-panel-title { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px; }
-
-.spend-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--line);
-}
-.spend-row:last-child { border-bottom: none; }
-.spend-label { font-size: 13px; color: var(--ink); }
-.spend-sub { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
-.spend-input-wrap { display: flex; align-items: center; gap: 4px; }
-.spend-input-wrap span { font-size: 12px; color: var(--muted); }
-.spend-input-wrap input { width: 76px; }
-.util-spend-row-rate { display: flex; align-items: center; gap: 8px; }
-.util-spend-row-rate .rate-badge { flex-shrink: 0; }
-
-.util-credit-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--text2); }
-.util-credit-row:last-of-type { border-bottom: none; }
-.util-credit-icon { color: var(--accent); flex-shrink: 0; }
-.util-credits-note { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
-
-.util-result-bar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-top: 14px;
-  padding: 14px 18px;
-  background: var(--surface);
-  border: 2px solid var(--ink);
-  border-radius: 14px;
-}
-.util-result-bar.short { background: var(--warn-bg); border-color: var(--warn); }
-.util-result-label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-.util-result-pts { font-size: 14px; margin-top: 4px; font-variant-numeric: tabular-nums; }
-.util-result-val { font-family: var(--display); font-size: 26px; font-weight: 900; text-align: right; }
-.util-result-bar.covered .util-result-val { color: var(--accent); }
-.util-result-bar.short .util-result-val { color: var(--warn-text); }
 
 /* ── Footer ── */
 .site-footer { border-top: 2px solid var(--ink); }
@@ -970,12 +895,11 @@ input[type="number"] {
   .header-inner, .main, .footer-inner { padding-left: 16px; padding-right: 16px; }
   .header-inner { padding-top: 12px; }
   .guide-wrap { padding: 16px 16px 0; }
-  .guide { padding: 24px 18px 20px; }
+  .guide { padding: 18px 18px 16px; }
   .inputs-head, .input-section-head, .input-section-foot, .spend-tiles { padding-left: 16px; padding-right: 16px; }
   .wallet-list { padding-left: 16px; }
   .spend-tiles, .input-pair { grid-template-columns: 1fr; }
   .input-pair > .input-section + .input-section { border-left: none; border-top: 2px solid var(--ink); }
-  .nav-tag { display: none; }
   .tab-btn { padding: 0 10px; }
   .results { padding: 0 14px 20px; box-shadow: 6px 6px 0 var(--ink); }
   .inputs { box-shadow: 6px 6px 0 var(--ink); }
@@ -984,3 +908,655 @@ input[type="number"] {
 
 /* Input sections that only apply to the Optimizer tab */
 .main.tab-utilization .optimizer-only { display: none; }
+
+/* ═════ Page layout: four sections, Best card table with spend boxes, Find a new card tab (from the mockup-spend-in-table design, Dec 2026) ═════ */
+  .opt-held-cell { color: var(--muted); }
+
+  /* ── Four sections, each its own panel with a heading, a short note and a status ── */
+  .steps-tools { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+  .step {
+    margin-bottom: 28px;
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    border-radius: 20px;
+    box-shadow: 8px 8px 0 var(--ink);
+  }
+  /* Cards in your wallet and How you redeem points side by side, the same height */
+  .step-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-bottom: 28px; align-items: stretch; }
+  .step-pair > .step { margin-bottom: 0; }
+  .step-head { display: flex; align-items: center; gap: 14px; padding: 14px 22px; border-bottom: 2px solid var(--ink); }
+  .step-title { flex: 1; min-width: 0; }
+  .step-title h2 { font: 800 20px/1.2 var(--display); letter-spacing: -.02em; color: var(--ink); }
+  .step-title p { margin-top: 2px; font-size: 13px; color: var(--muted); }
+  .step-title .head-with-info { display: flex; align-items: center; gap: 8px; }
+  /* Status: blue on the next thing to do, green once done */
+  .step-status { flex: none; padding: 4px 12px; border-radius: 999px; background: var(--panel); font: 600 12.5px var(--body); color: var(--text2); white-space: nowrap; }
+  .step.current .step-status { background: var(--accent-bg); color: var(--accent); }
+  .step.done .step-status { background: #E3FBEF; color: #0B6B43; }
+  .step-body { padding: 16px 22px 20px; }
+  .step .wallet-list { padding: 0 0 4px; }
+  .step .table-panel { margin: 0; }
+  /* Results that wait for a redemption choice: Net $ value per card shows only why */
+  #tab-optimizer.held #fee-grid { display: none; }
+  .hold-note { margin: 0; }
+
+  /* ── Find a new card: Remove link under the card name, next to + Sign-up bonus ── */
+  .fee-try-remove { border: 0; background: none; padding: 0; margin-left: 12px; font: 600 12px var(--body); color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .fee-try-remove:hover { color: var(--ink); }
+  #tab-utilization .fee-hint { margin: 0 0 10px; }
+  #tab-utilization > section { display: flex; flex-direction: column; }
+  /* The results table's first two rows: Cards to compare (the picker under the label) and How you
+     redeem points (a menu per points card, the value of a fixed-value card) */
+  .util-picker[hidden] { display: none; }
+  .try-picker-slot { margin-top: 10px; }
+  .try-picker-slot .util-picker { max-width: none; }
+  .try-picker-slot .card-picker-list { min-width: 300px; z-index: 20; }
+  .table-panel .try-results thead th.try-pick-head { background: var(--panel); vertical-align: top; }
+  .try-results thead th.try-pick-head small { display: block; margin-top: 3px; font-size: 11.5px; font-weight: 400; color: var(--muted); line-height: 1.35; }
+  .table-panel .try-results td.try-res-empty { vertical-align: middle; color: var(--muted); font-size: 14px; }
+  .try-redeem-item { padding-top: 0; border-top: 0; }
+  .try-redeem-item label { font-size: 13px; margin-bottom: 6px; }
+  .try-redeem-item select { width: 100%; }
+  /* ── Find a new card: results, one column per card ──
+     Rows: Points earned per year · Benefits · Annual fee · Net value · Sign-up bonus. Benefits and the
+     sign-up bonus are always open. The labels are on the left; each card's column is the same width. */
+  .try-results-panel { overflow: visible; margin-top: 8px; } /* visible, so the card picker's list can open past the table */
+  @media (max-width: 700px) { .try-results-panel { overflow-x: auto; } }
+  /* Cards to compare (the picker and each card's name) stays at the top of the screen while the
+     table scrolls under it; a shadow under it marks the edge */
+  .table-panel .try-results > thead > :where(tr) > th { position: sticky; top: 0; z-index: 10; box-shadow: inset 0 -1px 0 var(--line), 0 6px 8px -6px rgba(0,0,0,.18); }
+  .table-panel .try-results { min-width: 620px; }
+  .try-results col.try-res-label-col { width: 190px; }
+  .table-panel .try-results > :where(thead, tbody) > :where(tr) > th, .table-panel .try-results > :where(thead, tbody) > :where(tr) > td { width: auto; white-space: normal; overflow-wrap: anywhere; padding: 12px 16px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+  .table-panel .try-results > :where(thead, tbody) > :where(tr) > td, .table-panel .try-results > :where(thead) > :where(tr) > th + th { border-left: 1px solid var(--line); }
+  .table-panel .try-results > thead > :where(tr) > th { font: 700 14.5px var(--body); color: var(--ink); text-transform: none; letter-spacing: 0; vertical-align: bottom; }
+  .try-results thead th .try-res-name { display: block; }
+  .try-results thead th .fee-try-remove { margin-left: 0; margin-top: 4px; }
+  .try-res-best { display: none; margin-top: 4px; padding: 2px 10px; border-radius: 999px; background: #E3FBEF; color: #0B6B43; font: 600 12px var(--body); white-space: nowrap; }
+  .try-results th.try-best .try-res-best { display: inline-block; }
+  .try-results th.try-best .fee-try-remove { display: block; }
+  .table-panel .try-results > tbody > :where(tr) > th { font: 600 14px var(--body); color: var(--ink); background: var(--panel); text-transform: none; letter-spacing: 0; }
+  .try-results tbody th small { display: block; margin-top: 3px; font-size: 11.5px; font-weight: 400; color: var(--muted); line-height: 1.35; }
+  .try-res-v { font: 700 18px var(--body); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .try-res-sub { margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .try-res-list { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+  /* Under Points earned: one row per category (category on the left, each card's earn rate in its
+     column), in alternating shades with a line between rows */
+  .table-panel .try-results tr.try-earn-row th, .table-panel .try-results tr.try-earn-row td { padding-top: 2px; padding-bottom: 2px; font-size: 13px; line-height: 1.35; vertical-align: middle; }
+  .table-panel .try-results tr.try-earn-row th { font-weight: 500; color: var(--text2); background: var(--panel); }
+  .table-panel .try-results tr.try-earn-row.sub th { padding-left: 32px; }
+  .table-panel .try-results tr.try-earn-row td { color: var(--text2); background: var(--surface); }
+  .table-panel .try-results tr.try-earn-row:nth-of-type(even) td { background: var(--bg); }
+  .table-panel .try-results tr.try-earn-row:nth-of-type(even) th { background: var(--line); }
+  /* Sign-up bonus and Benefits redeemed open and close from their label, which starts with a big
+     blue − when open and + when closed */
+  .try-collapse { display: flex; align-items: flex-start; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .try-collapse:hover { color: var(--accent); }
+  .try-collapse .chev { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 18px; height: 18px; margin-top: -1px; font: 700 22px/1 var(--body); color: var(--accent); }
+  .try-collapse[aria-expanded="true"] .chev::before { content: "\2212"; } /* − */
+  .try-collapse[aria-expanded="false"] .chev::before { content: "+"; }
+  .try-results th .try-collapse + small { padding-left: 24px; } /* note lines up with the label, past the − / + */
+  .try-results tr.collapsed .try-res-list, .try-results tr.collapsed .fee-offer { display: none; }
+  /* "Earn rate by category": a heading row across the table, above the category rows */
+  .table-panel .try-results tr.try-earn-head th { padding: 14px 16px 8px; font: 700 13px var(--body); color: var(--ink); background: var(--surface); text-transform: none; letter-spacing: 0; }
+  .try-results .fee-offer { margin-top: 10px; }
+  /* Every card column is centered (names, values, menus, earn rates); the row labels on the left
+     stay left. The details under Sign-up bonus (the offer and its boxes) and Benefits redeemed (the
+     benefit list) stay left-aligned so they read as lists. */
+  .table-panel .try-results > :where(thead, tbody) > :where(tr) > td,
+  .table-panel .try-results > thead > :where(tr) > th[data-card] { text-align: center; }
+  .try-results th.try-best .fee-try-remove { margin-inline: auto; }
+  .table-panel .try-results td.try-res-empty { text-align: left; }
+  .try-results td .fee-offer, .try-results td .try-res-list { text-align: left; }
+  .try-bonus-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; padding: 4px 0; font-size: 12.5px; color: var(--text2); }
+  .try-bonus-row small { display: block; font-size: 11px; color: var(--muted); line-height: 1.3; }
+  .try-bonus-row .fee-bonus-worth { grid-column: 1 / -1; text-align: right; }
+  .try-bonus-row .fee-bonus-worth:empty { display: none; }
+  .try-results tr.try-res-net td { vertical-align: middle; }
+  .table-panel .try-results tr.try-row-net > * { border-top: 2px solid var(--line2); } /* the totals, at the bottom, set apart from the earn rates */
+  .try-results tr.try-res-net .fee-net-pill { font: 700 20px var(--body); }
+  .try-results tr.try-res-net .fee-net-val { color: var(--accent); }
+  .try-results tr.try-res-net td.short .fee-net-pill { background: rgba(224,102,31,.14); }
+  .try-results tr.try-res-net td.short .fee-net-val { color: var(--warn-text); }
+  .try-results tr.try-res-net td.try-best .fee-net-pill { background: #E3FBEF; }
+  .try-results tr.try-res-net td.try-best .fee-net-val { color: #0B6B43; }
+  .table-panel .try-results > tbody > tr:hover > td { background: none; }
+  /* Find a new card: the expected annual spend box and the split */
+  /* "See how this was split": its own section under the results table, with a Hide button */
+  .try-split-section { margin-top: 28px; scroll-margin-top: 16px; }
+  .try-split-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .try-split-hide { border: 0; background: none; padding: 0; font: 600 13px var(--body); color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  /* in the Points earned label: Expected annual spend, its box, and "See how this was split" */
+  .try-spend-in { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .try-spend-in label { font: 600 12.5px var(--body); color: var(--ink); }
+  .try-spend-in .try-total-box { gap: 3px; font-size: 14px; white-space: nowrap; }
+  .try-spend-in .try-total-box .split-input { width: 64px; padding: 3px 6px; font-size: 13px; }
+  .try-spend-in .try-total-unit { margin-left: 4px; font-size: 12px; font-weight: 400; }
+  .try-results tbody th .try-spend-in small { margin-top: 0; padding-left: 0; }
+  .try-spend-in .try-split-toggle { margin: 2px 0 0; font-size: 12px; }
+  .try-total { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+  .try-total-box { display: inline-flex; align-items: center; gap: 4px; font: 600 16px var(--body); color: var(--ink); }
+  .try-total-box .split-input { width: 130px; padding: 7px 10px; font-size: 16px; font-weight: 600; text-align: right; }
+  .try-total-unit { font-size: 14px; color: var(--text2); }
+  .try-split-toggle { align-self: flex-start; border: 0; background: none; padding: 0; margin-bottom: 10px; font: 600 12.5px var(--body); color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  /* "See how this was split": Category · Share · Annual spend (a box per row) · Earns · Annual value.
+     Comparing cards: Earns and Annual value are column groups with one column per card, side by side.
+     Column widths come from the table's <colgroup>: Category a fixed share, every other column equal.
+     Every column but Category is centered, and every cell has the same padding. */
+  .try-table { overflow-x: auto; }
+  .try-table table { min-width: 560px; } /* narrow screens scroll sideways rather than cut numbers off */
+  .try-table.try-compare table { min-width: 860px; }
+  .table-panel.try-table th, .table-panel.try-table td { width: auto; overflow: hidden; padding: 7px 10px; text-align: center; vertical-align: middle; } /* widths come from the colgroup */
+  .table-panel.try-table thead tr:first-child th:first-child, .table-panel.try-table tbody td:first-child { padding-left: 16px; text-align: left; } /* Category, so types and brands can sit indented under it */
+  .table-panel.try-table th:last-child, .table-panel.try-table td:last-child { padding-right: 16px; }
+  .table-panel.try-table tbody tr.in-group td.cat-name { padding-left: 32px; font-weight: 500; }
+  .try-table th.try-group-head { border-bottom: 1px solid var(--line2); }
+  .try-table th.try-card-col { white-space: normal; line-height: 1.25; text-transform: none; letter-spacing: 0; font-size: 11.5px; }
+  .try-table .try-group-start { border-left: 1px solid var(--line2); }
+  .try-table td.try-win { font-weight: 700; color: #0B6B43; }
+  .table-panel.try-table td.earns { padding-left: 16px; padding-right: 16px; } /* same font as Share; more room between cards */
+  /* Earn rate by category: each rate's text colored by its multiplier (1X gray, 2X blue, 3X green,
+     4X purple, 5X and up orange), with room either side of the @ */
+  .try-earn-row .try-rate { font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+  .try-earn-row .try-at { padding: 0 5px; font-weight: 400; opacity: .7; }
+  .try-earn-row .try-rate.tier-1 { color: #64748B; }
+  .try-earn-row .try-rate.tier-2 { color: #2563EB; }
+  .try-earn-row .try-rate.tier-3 { color: #16A34A; }
+  .try-earn-row .try-rate.tier-4 { color: #9333EA; }
+  .try-earn-row .try-rate.tier-5 { color: #EA580C; }
+  .try-table .try-rate { white-space: nowrap; } /* "6X @ 8.4% → 1X @ 1.4%" wraps only at the arrow */
+  /* the annual spend box, centered in its column */
+  .try-table .split-box { display: inline-flex; align-items: center; gap: 3px; width: 100%; max-width: 104px; }
+  .try-table .split-input { width: 100%; min-width: 0; text-align: right; }
+  .try-split-reset { border: 0; background: none; padding: 0; font-family: var(--body); font-size: inherit; font-weight: 600; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+  /* ── Best card table ── */
+  /* Columns: Category · Monthly spend · Best card · Earns · Annual value */
+  #points-earned .table-panel th:nth-child(1) { width: 20%; }
+  #points-earned .table-panel th:nth-child(2) { width: 14%; }
+  #points-earned .table-panel th:nth-child(3) { width: 34%; }
+  #points-earned .table-panel th:nth-child(4) { width: 20%; }
+  #points-earned .table-panel th:nth-child(5) { width: 12%; padding-right: 16px; }
+  #points-earned .table-panel td:nth-child(5) { padding-right: 16px; }
+  #points-earned .table-panel td.earns { font-weight: 700; color: var(--ink); white-space: nowrap; }
+  /* Rate and Point value only with "Show rate and point value" */
+  #points-earned table:not(.show-details) .col-detail { display: none; }
+  .table-tools { display: flex; justify-content: flex-end; margin: -6px 0 8px; }
+  .details-toggle { border: 0; background: none; padding: 0; font: 600 12.5px var(--body); color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  /* Before any spend is entered: only Category and Monthly spend, like a short form */
+  #points-earned table.no-spend { min-width: 0; }
+  #points-earned table.no-spend th:nth-child(n+3), #points-earned table.no-spend td:nth-child(n+3) { display: none; }
+  #points-earned table.no-spend th:nth-child(1) { width: auto; }
+  #points-earned table.no-spend th:nth-child(2) { width: 160px; }
+  #points-earned .table-panel:has(table.no-spend) { max-width: 460px; }
+  #points-earned:has(table.no-spend) .table-tools { display: none; }
+  /* A row with no amount yet: no results */
+  #points-earned tr.no-amount td { height: 41px; }
+  /* Collapsed category: what its amount is counted as, and "Break it down" */
+  .cat-sub { display: block; margin-top: 1px; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+  .cat-toggle { border: 0; background: none; padding: 0; font: 600 11.5px var(--body); color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  /* Broken-down category: its name above its types, which are indented */
+  #points-earned tr.cat-open td { padding: 9px 16px 4px; font-size: 14px; font-weight: 700; color: var(--ink); border-bottom: none; }
+  #points-earned tr.cat-open .cat-toggle { font-size: 12px; }
+  #points-earned tbody tr.cat-open:hover td { background: none; }
+  #points-earned tr.in-group td.cat-name { padding-left: 32px; font-weight: 500; }
+  /* Same card as the row above: grey, so a different card stands out */
+  #points-earned tr.same-card td.card-name .card-nm { color: var(--muted); font-weight: 400; }
+  #points-earned tr.same-card td.card-name .card-dot { opacity: .35; }
+
+  @media (max-width: 860px) {
+    .step-pair { grid-template-columns: 1fr; }
+    .step-head { flex-wrap: wrap; }
+  }
+
+
+/* ═════════════════════════════════════════════════════════════════════════════════════════════
+   Find a new card redesign (Dec 2026): soft surfaces with Editorial mono type. Three layers, in order:
+   1. card-shaped column heads, a results block under the table, spend box and earn-rate details
+   2. type: Archivo headlines, small uppercase labels, IBM Plex Mono numbers
+   3. surfaces: a light gray page, white rounded panels with soft shadows, a pill tab switcher,
+      the compact card bar, the sign-up bonus boxes by kind of reward
+   Later rules build on and override earlier ones.
+   ═════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* ── Layer 1: layout ── */
+
+/* ── The comparison table: the cards sit on the page above it; the panel (black border, rounded
+   corners, hard shadow) starts at the Sign-up bonus row ── */
+#tab-utilization .try-results-panel { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+#tab-utilization .try-results { border-collapse: separate; border-spacing: 0; }
+.table-panel .try-results > tbody > tr > * { background: var(--surface); }
+.table-panel .try-results > tbody > tr:first-child > * { border-top: 2px solid var(--ink); }
+.table-panel .try-results > tbody > tr > :first-child { border-left: 2px solid var(--ink); }
+.table-panel .try-results > tbody > tr > :last-child { border-right: 2px solid var(--ink); }
+.table-panel .try-results > tbody > tr:last-child > * { border-bottom: 2px solid var(--ink); }
+#tab-utilization .try-results > tbody > tr:first-child > :first-child { border-top-left-radius: 20px; }
+#tab-utilization .try-results > tbody > tr:first-child > :last-child { border-top-right-radius: 20px; }
+#tab-utilization .try-results > tbody > tr:last-child > :first-child { border-bottom-left-radius: 20px; }
+#tab-utilization .try-results > tbody > tr:last-child > :last-child { border-bottom-right-radius: 20px; }
+/* Hovering a row keeps its backgrounds (the tool clears them, which would show the page through) */
+#tab-utilization .try-results > tbody > tr:hover > td { background: var(--surface); }
+#tab-utilization .try-results > tbody > tr.try-earn-row:nth-of-type(even):hover > td,
+#tab-utilization .try-results > tbody > tr:hover > td.try-add-col { background: var(--bg); }
+/* The hard shadow, drawn by the cells along the right and bottom edges (a filter on the whole body
+   would also shadow the text whenever a row's background goes clear on hover) */
+#tab-utilization .try-results > tbody > tr > :last-child { box-shadow: 8px 0 0 var(--ink); }
+#tab-utilization .try-results > tbody > tr:first-child > :last-child { box-shadow: 8px 8px 0 var(--ink); }
+#tab-utilization .try-results > tbody > tr:last-child > * { box-shadow: 0 8px 0 var(--ink); }
+#tab-utilization .try-results > tbody > tr:last-child > :first-child { box-shadow: 8px 8px 0 var(--ink); }
+#tab-utilization .try-results > tbody > tr:last-child > :last-child { box-shadow: 0 8px 0 var(--ink), 8px 8px 0 var(--ink); }
+
+/* ── Label column: white, bold labels, a heavy black line on its right edge ── */
+.table-panel .try-results > tbody > tr > th[scope="row"],
+.table-panel .try-results tr.try-earn-row th,
+.table-panel .try-results tr.try-earn-row:nth-of-type(even) th {
+  background: var(--surface);
+  border-right: 2px solid var(--ink);
+}
+.table-panel .try-results > tbody > tr > th[scope="row"] { font: 700 14.5px var(--body); }
+.table-panel .try-results tr.try-earn-row th { font-weight: 600; color: var(--ink); }
+.table-panel .try-results tr.try-earn-row:nth-of-type(even) td { background: var(--bg); }
+.table-panel .try-results tr.try-earn-head th { font: 800 15px var(--display); letter-spacing: -.01em; padding-top: 18px; }
+.table-panel .try-results tr.try-earn-row th, .table-panel .try-results tr.try-earn-row td { padding-top: 5px; padding-bottom: 5px; }
+.table-panel .try-results > tbody > tr > td { border-left-color: var(--line); }
+
+/* ── Cards to compare row: on the page's own background, no borders; stays at the top while scrolling ── */
+.table-panel .try-results > thead > tr > th {
+  background: var(--bg);
+  border: 0;
+  box-shadow: none;
+}
+.table-panel .try-results > thead > tr > th.try-pick-head {
+  padding-left: 4px;
+  background: var(--bg);
+  font: 800 17px/1.2 var(--display);
+  letter-spacing: -.01em;
+  vertical-align: middle;
+}
+.table-panel .try-results > thead > tr > th.try-card-head { padding: 0 6px 16px; vertical-align: bottom; }
+
+/* The card: credit-card proportions, one dark finish for every bank, no outline. Everything for the
+   card is on it: bank and Best for you on top, the name, then the fee, its value to you and Remove. */
+.find-cc {
+  position: relative;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+  width: 90%; max-width: 280px; aspect-ratio: 1.586 / 1;
+  margin: 0 auto;
+  padding: clamp(8px, 5%, 14px) clamp(10px, 6%, 16px); /* tighter on a narrow card */
+  border-radius: 12px;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(255,255,255,.14), transparent 55%),
+    linear-gradient(135deg, #1C1C26 0%, #0B0B0F 100%);
+  color: #fff;
+  text-align: left;
+  overflow: visible; /* a card grows taller when its text needs the room (narrow screens) rather than cutting it off */
+  container-type: inline-size; /* so the text inside can shrink when the card is narrow */
+}
+.find-cc-top { flex-wrap: wrap; }
+/* Each picked card gets its own color, in the order picked, all from the Stackwise blue family: blue, ink, deep indigo */
+.find-cc-1 { background: radial-gradient(120% 90% at 100% 0%, rgba(255,255,255,.14), transparent 55%), linear-gradient(135deg, #4560FF 0%, #2F4BFF 55%, #2238D6 100%); } /* Stackwise blue */
+.find-cc-2 { background: radial-gradient(120% 90% at 100% 0%, rgba(255,255,255,.14), transparent 55%), linear-gradient(135deg, #23232E 0%, #0B0B0F 100%); } /* ink */
+.find-cc-3 { background: radial-gradient(120% 90% at 100% 0%, rgba(255,255,255,.14), transparent 55%), linear-gradient(135deg, #2A34B0 0%, #1A2399 55%, #121A73 100%); } /* deep indigo */
+.find-cc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
+.find-cc .try-res-bank { font: 700 12px var(--body); letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.7); }
+.try-results thead th .find-cc .try-res-name { display: block; margin: 0; font: 800 22px/1.15 var(--display); letter-spacing: -.01em; color: #fff; }
+.find-cc-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.find-cc .try-res-fee { display: block; font: 500 14px var(--body); color: rgba(255,255,255,.75); }
+.find-cc .try-res-fee b { font: 700 18px var(--body); color: #fff; font-variant-numeric: tabular-nums; } /* same size as the Sign-up bonus value */
+.find-cc .try-res-mini { display: block; margin-top: 2px; font: 700 12.5px var(--body); color: rgba(255,255,255,.85); }
+.find-cc .try-res-mini:empty { display: none; }
+.try-results th.try-best .find-cc .try-res-mini { color: #7DF0C0; }
+.find-cc .try-res-best { margin: 0; padding: 2px 8px; border: 0; background: #7DF0C0; color: var(--ink); font: 700 11px var(--body); }
+.try-results thead th.try-card-head .fee-try-remove,
+.try-results thead th.try-best .fee-try-remove { display: inline; flex: none; margin: 0; color: rgba(255,255,255,.7); font-size: 11.5px; }
+.try-results thead th.try-card-head .fee-try-remove:hover { color: #fff; }
+
+/* ── The "+ Add a card" column: an empty dashed slot while there's room for another card ── */
+.table-panel .try-results > thead > tr > th.try-add-head { padding: 0 6px 16px; vertical-align: bottom; }
+.try-add-box { /* an empty card outline, the same size as the picked cards */
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  width: 90%; max-width: 280px; aspect-ratio: 1.586 / 1;
+  margin: 0 auto;
+  padding: 10px;
+  border: 2px dashed var(--line2);
+  border-radius: 12px;
+  text-align: center;
+}
+.try-results-empty .try-add-box { aspect-ratio: auto; padding: 18px 12px; }
+.try-add-box small { font: 400 12px/1.35 var(--body); color: var(--muted); }
+.try-add-head .try-picker-slot { margin-top: 0; }
+.table-panel .try-results td.try-add-col { background: var(--bg); }
+.table-panel .try-results tr.try-earn-row:nth-of-type(even) td.try-add-col { background: var(--bg); }
+.try-results-empty col:last-child { width: auto; }
+
+/* ── Your results: its own block below the table, in the hero's blue, a tile per card ── */
+.try-verdict {
+  margin-top: 36px;
+  padding: 24px 0 14px; /* no side padding, so the columns line up with the table above */
+  overflow: clip; /* the columns match the table above, which is 2px wider than the inside of this block: clip, no scroll bar */
+  background: var(--accent);
+  color: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 20px;
+  box-shadow: 8px 8px 0 var(--ink);
+}
+.try-verdict-kicker { display: inline-block; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.16); font: 700 11.5px var(--body); letter-spacing: .08em; text-transform: uppercase; }
+.try-verdict h3 { margin-top: 10px; font: 900 30px/1.1 var(--display); letter-spacing: -.03em; }
+.try-verdict h3 em { font-style: normal; color: #7DF0C0; }
+.try-verdict-basis { margin-top: 6px; font-size: 14px; color: rgba(255,255,255,.88); }
+.try-verdict-head { padding: 0 26px; }
+/* Two rows, Annual value and First year value; each card's value sits in its column from the table above */
+.try-verdict-table { table-layout: fixed; border-collapse: separate; border-spacing: 0; margin: 18px 0 0 -2px; } /* -2px: the block's border, so columns match the table above */
+.try-verdict-table th, .try-verdict-table td { padding: 10px 14px; vertical-align: middle; text-align: center; }
+.try-verdict-table th[scope="row"] { padding-left: 16px; text-align: left; font: 700 15px var(--body); color: #fff; }
+.try-verdict-table th small { display: block; margin-top: 3px; font: 400 11.5px/1.35 var(--body); color: rgba(255,255,255,.8); }
+.try-verdict-table tr.vt-annual > * { padding-bottom: 6px; }
+.try-tile {
+  position: relative;
+  padding: 14px 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.try-tile-best { display: none; position: absolute; top: -11px; left: 50%; transform: translateX(-50%); padding: 2px 10px; border: 2px solid var(--ink); border-radius: 999px; background: var(--ink); color: #7DF0C0; font: 700 11.5px var(--body); white-space: nowrap; }
+td.try-best .try-tile-best { display: inline-block; }
+.try-tile-v { font: 900 38px/1.05 var(--display); letter-spacing: -.03em; color: var(--ink); font-variant-numeric: tabular-nums; }
+tr.vt-annual .try-tile-v:not(:empty)::after { content: " /yr"; font: 600 14px var(--body); letter-spacing: 0; color: var(--text2); }
+tr.vt-first .try-tile { padding: 10px 12px; box-shadow: 3px 3px 0 var(--ink); }
+tr.vt-first .try-tile-v { font-size: 24px; }
+.try-tile-empty { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.try-tile-empty:empty { display: none; }
+/* waiting on a choice: no number, just what's missing */
+td.pending .try-tile-empty { margin-top: 0; font-weight: 600; color: var(--accent); line-height: 1.4; }
+tr.vt-first td.pending .try-tile-v { color: var(--muted); }
+/* the winner: filled in the hero's green */
+td.try-best .try-tile { background: #7DF0C0; }
+td.try-best .try-tile-v::after { color: var(--ink); }
+td.short .try-tile-v { color: var(--warn-text); }
+
+/* A narrow card (a narrow window): smaller text, so it keeps its card shape */
+@container (max-width: 200px) {
+  .find-cc-top { gap: 4px; min-height: 0; }
+  .find-cc .try-res-bank { font-size: 9.5px; letter-spacing: .06em; }
+  .try-results thead th .find-cc .try-res-name { font-size: 16px; }
+  .find-cc .try-res-fee { font-size: 12px; }
+  .find-cc .try-res-fee b { font-size: 14px; }
+  .find-cc .try-res-mini { font-size: 10.5px; }
+  .find-cc .try-res-best { padding: 1px 6px; font-size: 9.5px; }
+  .try-results thead th.try-card-head .fee-try-remove { font-size: 10px; }
+  .find-cc-bottom { flex-wrap: wrap; gap: 2px 6px; }
+}
+
+/* Expected annual spend: a compact box, regular weight, as wide as its number (set from the script) */
+.try-spend-in .try-total-box .split-input { min-width: 0; padding: 2px 6px; font-weight: 400; font-size: 13px; text-align: right; box-sizing: border-box; }
+.try-spend-in .try-total-box { font-weight: 400; }
+/* See how this was split: smaller */
+.try-spend-in .try-split-toggle { font-size: 11px; }
+
+
+/* ── Layer 2: type (and thin rules, which layer 3 replaces) ── */
+:root { --mono: 'IBM Plex Mono', ui-monospace, monospace; --rule: #DADAD3; }
+
+/* ── Header: a thin rule, uppercase tabs with a blue bar under the current one ── */
+.site-header { border-bottom: 1px solid var(--ink); }
+.header-inner { min-height: 64px; }
+.wordmark { font: 800 22px var(--display); }
+.wordmark .dot { width: 18px; height: 18px; border-radius: 0; }
+.tab-btn { font: 600 12px var(--body); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); border-bottom-width: 3px; }
+.tab-btn::after { font-weight: 600; }
+.tab-btn.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+
+/* ── Find a new card's banner: no blue box, just a big headline on the page ── */
+#guide-find .guide { padding: 24px 0 4px; background: none; color: var(--ink); border: 0; border-radius: 0; box-shadow: none; }
+#guide-find .guide-intro h2 { font: 800 clamp(34px, 4.6vw, 52px)/1.03 var(--display); letter-spacing: -.035em; word-spacing: 0; }
+#guide-find .guide-intro h2 em { color: var(--accent); }
+#guide-find .guide-intro p { margin-top: 10px; font: 400 15px/1.45 var(--body); color: var(--text2); word-spacing: 0; }
+
+/* ── The comparison table: a black rule on top, thin gray lines between rows, no outer box or shadow ── */
+#tab-utilization .try-results > tbody > tr > * { box-shadow: none !important; border-radius: 0 !important; border-left: 0 !important; border-right: 0 !important; }
+.table-panel .try-results > tbody > tr > * { border-top: 0; border-bottom: 1px solid var(--rule); }
+.table-panel .try-results > tbody > tr:first-child > * { border-top: 1px solid var(--ink); }
+.table-panel .try-results > tbody > tr:last-child > * { border-bottom: 1px solid var(--ink); }
+.table-panel .try-results > tbody > tr > * { background: transparent !important; }
+#tab-utilization .try-results > tbody > tr:hover > td,
+#tab-utilization .try-results > tbody > tr.try-earn-row:nth-of-type(even):hover > td,
+#tab-utilization .try-results > tbody > tr:hover > td.try-add-col { background: transparent; }
+.table-panel .try-results td.try-add-col { background: transparent; }
+/* Row labels: small, uppercase, letter-spaced; their notes in plain small text */
+.table-panel .try-results > tbody > tr > th[scope="row"] { font: 600 11.5px/1.35 var(--body); letter-spacing: .09em; text-transform: uppercase; color: var(--ink); }
+.table-panel .try-results > tbody > tr > th[scope="row"] small { margin-top: 4px; font: 400 12px/1.35 var(--body); letter-spacing: 0; text-transform: none; color: var(--muted); }
+.try-collapse { text-transform: uppercase; letter-spacing: .09em; }
+.try-collapse .chev { font-size: 18px; }
+/* Earn rate by category: a small uppercase heading, dotted lines between categories */
+.table-panel .try-results tr.try-earn-head th { padding-top: 20px; font: 600 11px var(--body); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.table-panel .try-results > tbody > tr.try-earn-row > th[scope="row"] { font: 500 13px var(--body); letter-spacing: 0; text-transform: none; color: var(--ink); }
+.table-panel .try-results tr.try-earn-row + tr.try-earn-row > * { border-top: 0; }
+.table-panel .try-results tr.try-earn-row > * { border-bottom: 1px dotted var(--rule); }
+.table-panel .try-results tr.try-earn-row:nth-of-type(even) td, .table-panel .try-results tr.try-earn-row:nth-of-type(even) th { background: transparent; }
+/* Earn rates: one gray, monospace; the highest in each row (marked by the script) in black */
+.try-earn-row .try-rate, .try-earn-row .try-rate[class*="tier-"] { font: 400 13px var(--mono); color: #9A9AA0; }
+.try-earn-row td.mono-top .try-rate { color: var(--ink); font-weight: 600; }
+.try-earn-row td { font-family: var(--mono); color: #9A9AA0; }
+
+/* ── Numbers in monospace ── */
+.try-res-v, .try-res-sub, .find-cc .try-res-fee b, .find-cc .try-res-mini, .try-tile-v, .fee-offer .fee-bonus-worth, .try-bonus-row .fee-bonus-worth { font-family: var(--mono); }
+.try-res-v { font-weight: 500; }
+
+/* ── The cards: flat colors, square-ish corners, a square white Best for you tag ── */
+.find-cc { border-radius: 8px; }
+.find-cc-1 { background: #2F4BFF; }
+.find-cc-2 { background: #0B0B0F; }
+.find-cc-3 { background: #1A2399; }
+.find-cc .try-res-best { border-radius: 0; background: #fff; color: var(--ink); font: 600 10px var(--body); letter-spacing: .07em; text-transform: uppercase; }
+.try-results th.try-best .find-cc .try-res-mini { color: #fff; }
+.find-cc .try-res-mini { font-weight: 500; }
+/* the empty "+ Add a card" slot: a thin dashed outline, square */
+.try-add-box { border: 1px dashed #B5B5B0; border-radius: 8px; }
+.table-panel .try-results > thead > tr > th.try-pick-head { font: 600 11.5px/1.35 var(--body); letter-spacing: .09em; text-transform: uppercase; }
+.table-panel .try-results > thead > tr > th.try-pick-head small { font: 400 12px var(--body); letter-spacing: 0; text-transform: none; color: var(--muted); }
+
+/* ── Controls: square, thin outlines ── */
+#tab-utilization select { height: 34px; border: 1px solid var(--ink); border-radius: 0; font-size: 13px; padding-left: 12px; }
+#tab-utilization select.unset { border-color: var(--accent); color: var(--accent); }
+.card-picker input { height: 34px; border: 1px solid var(--accent); border-radius: 0; font: 600 12px var(--body); letter-spacing: .06em; text-transform: uppercase; }
+.card-picker input:focus { border-color: var(--accent); }
+.card-picker-list { border-radius: 0; }
+.fee-offer { border-radius: 0; background: transparent; padding: 8px 0 0; border-top: 1px solid var(--rule); }
+.fee-offer-head { font: 600 11px var(--body); letter-spacing: .09em; text-transform: uppercase; }
+.fee-offer-use { border-width: 1px; border-radius: 0; font: 600 11px var(--body); letter-spacing: .06em; text-transform: uppercase; }
+.split-input, .try-credit-in, .try-bonus-in { border: 1px solid var(--ink) !important; border-radius: 0 !important; font-family: var(--mono) !important; }
+
+/* ── Your results: no blue block; a heavy black rule, a small label, big monospace numbers.
+   The best card is marked by a blue bar on top of its numbers. ── */
+.try-verdict { margin-top: 40px; padding: 0; background: none; color: var(--ink); border: 0; border-top: 3px solid var(--ink); border-radius: 0; box-shadow: none; }
+.try-verdict-head { padding: 14px 0 0; }
+.try-verdict-kicker { padding: 0; background: none; font: 600 11.5px var(--body); letter-spacing: .09em; text-transform: uppercase; color: var(--ink); }
+.try-verdict h3 { margin-top: 6px; font: 800 28px/1.1 var(--display); letter-spacing: -.03em; color: var(--ink); }
+.try-verdict h3 em { color: var(--accent); }
+.try-verdict-basis { color: var(--muted); font-size: 13px; }
+.try-verdict-table { margin-left: 0; }
+.try-verdict-table th[scope="row"] { color: var(--ink); font: 600 11.5px/1.35 var(--body); letter-spacing: .09em; text-transform: uppercase; }
+.try-verdict-table th small { color: var(--muted); font: 400 12px/1.35 var(--body); letter-spacing: 0; text-transform: none; }
+.try-verdict-table tr.vt-first > * { border-top: 1px solid var(--rule); }
+.try-tile, tr.vt-first .try-tile { padding: 8px 4px; background: none !important; border: 0; border-radius: 0; box-shadow: none; }
+.try-tile-v { font-weight: 500; font-size: 36px; letter-spacing: -.03em; }
+tr.vt-first .try-tile-v { font-size: 20px; }
+tr.vt-annual .try-tile-v:not(:empty)::after { font: 400 13px var(--body); color: var(--muted); }
+td.try-best .try-tile-v::after { color: var(--muted); }
+.try-verdict-table tr.vt-annual > td { border-top: 3px solid transparent; }
+.try-verdict-table tr.vt-annual > td.try-best { border-top-color: var(--accent); }
+.try-tile-best { position: static; transform: none; display: none; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--accent); font: 600 11px var(--body); letter-spacing: .09em; text-transform: uppercase; order: 2; }
+td.try-best .try-tile-best { display: block; }
+td.try-best .try-tile { display: flex; flex-direction: column; }
+td.try-best .try-tile-v { order: 1; }
+td.try-best .try-tile-empty { order: 3; }
+td.pending .try-tile-empty { color: var(--accent); font-weight: 500; }
+tr.vt-first td.pending .try-tile-v { color: #B5B5B0; }
+td.short .try-tile-v { color: var(--warn-text); }
+
+
+/* ── Layer 3: soft surfaces ── */
+:root { --page: #F3F3F5; --soft-line: #EFEFF2; --chip: #F2F2F5; --soft-shadow: 0 1px 2px rgba(0,0,0,.04), 0 12px 32px -14px rgba(0,0,0,.14); }
+body { background: var(--page); }
+.site-footer { border-top: 1px solid #E3E3E8; }
+
+/* ── Header: no rule; tabs in a pill-shaped switcher ── */
+.site-header { border-bottom: 0; background: rgba(255,255,255,.75); }
+.tab-bar { flex: none; align-self: center; gap: 2px; padding: 4px; border-radius: 999px; background: #E7E7EC; }
+.tab-btn { min-height: 34px; padding: 0 16px; border: 0; border-radius: 999px; color: #5C5C68; }
+.tab-btn.active { color: var(--ink); background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 2px 8px rgba(0,0,0,.05); }
+
+/* ── The comparison table: one white panel (from Sign-up bonus down), large corners, soft shadow ── */
+html #tab-utilization .try-results > tbody > tr > * { background: #fff !important; border-top: 0; border-bottom: 1px solid var(--soft-line); }
+html #tab-utilization .try-results > tbody > tr:first-child > * { border-top: 0; padding-top: 18px; }
+html #tab-utilization .try-results > tbody > tr:last-child > * { border-bottom: 0; padding-bottom: 16px; }
+html #tab-utilization .try-results > tbody > tr:first-child > :first-child { border-top-left-radius: 22px !important; }
+html #tab-utilization .try-results > tbody > tr:first-child > :last-child { border-top-right-radius: 22px !important; }
+html #tab-utilization .try-results > tbody > tr:last-child > :first-child { border-bottom-left-radius: 22px !important; }
+html #tab-utilization .try-results > tbody > tr:last-child > :last-child { border-bottom-right-radius: 22px !important; }
+/* the panel's shadow is one shape drawn behind the body (sized by the script), so no gaps between cells can show it */
+#tab-utilization .try-results-panel { position: relative; }
+#tab-utilization .try-results { position: relative; z-index: 1; }
+.soft-bg { position: absolute; z-index: 0; border-radius: 22px; background: #fff; box-shadow: var(--soft-shadow); pointer-events: none; }
+/* the card row sits on the page itself */
+.table-panel .try-results > thead > tr > th, .table-panel .try-results > thead > tr > th.try-pick-head { background: var(--page); }
+html #tab-utilization .try-results > tbody > tr > th[scope="row"] { padding-left: 24px; }
+html #tab-utilization .try-results > tbody > tr.try-earn-row > * { border-bottom: 0; }
+html #tab-utilization .try-results > tbody > tr.try-earn-row.sub > th { padding-left: 40px; }
+html #tab-utilization .try-results > tbody > tr > td.try-add-col { background: #FAFAFB !important; }
+.table-panel .try-results tr.try-earn-head th { padding-left: 24px; }
+
+/* ── Cards: flat colors, rounder corners, a soft lifted shadow ── */
+.find-cc { border-radius: 16px; box-shadow: 0 12px 26px -12px rgba(20,24,60,.45); }
+.find-cc .try-res-best { border-radius: 999px; padding: 2px 9px; }
+.try-add-box { border: 1.5px dashed #CFCFD6; border-radius: 16px; background: rgba(255,255,255,.5); }
+
+/* ── Controls: soft fills instead of outlines ── */
+#tab-utilization select { height: 36px; border: 0; border-radius: 10px; background-color: var(--chip); }
+#tab-utilization select.unset { background-color: #E9EDFF; color: var(--accent); }
+.card-picker input { border: 0; border-radius: 999px; box-shadow: 0 6px 14px -8px rgba(47,75,255,.7); }
+.card-picker-list { border-radius: 14px; }
+.fee-offer { padding: 10px 12px; border: 0; border-radius: 12px; background: #F6F6F8; }
+.fee-offer-use { border: 0; border-radius: 999px; background: #E9EDFF; }
+.split-input, .try-credit-in, .try-bonus-in { border: 1px solid #E3E3E8 !important; border-radius: 8px !important; background: #fff; }
+
+/* ── Earn rates: pale chips; the highest in each row tinted blue ── */
+.try-earn-row .try-rate, .try-earn-row .try-rate[class*="tier-"] { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--chip); color: #74747F; font-size: 12px; }
+.try-earn-row td.mono-top .try-rate { background: #E9EDFF; color: var(--accent); font-weight: 600; }
+
+/* ── Your results: a white panel; the best card's column filled pale green ── */
+.try-verdict { margin-top: 32px; padding: 22px 0 16px; background: #fff; border: 0; border-radius: 22px; box-shadow: var(--soft-shadow); }
+.try-verdict-head { padding: 0 24px; }
+.try-verdict-table { margin-left: 0; }
+.try-verdict-table th[scope="row"] { padding-left: 24px; }
+.try-verdict-table tr.vt-annual > td { border-top: 0; }
+.try-verdict-table tr.vt-annual > td.try-best { border-top: 0; background: #E8FBF2; border-radius: 16px 16px 0 0; }
+.try-verdict-table tr.vt-first > td.try-best { background: #E8FBF2; border-radius: 0 0 16px 16px; border-top-color: transparent; }
+.try-verdict-table tr.vt-first > * { border-top: 1px solid var(--soft-line); }
+td.try-best .try-tile-v, td.try-best .try-tile-v::after { color: #0B6B43; }
+.try-tile-best { display: none; align-self: center; margin-top: 6px; padding: 2px 10px; border-radius: 999px; background: #1DBF73; color: #fff; font-size: 10.5px; }
+td.try-best .try-tile-best { display: inline-block; }
+td.try-best .try-tile { align-items: center; }
+
+/* ── Left column: bigger headings; Expected annual spend reads as a sub-item of Points earned ── */
+html #tab-utilization .try-results > tbody > tr > th[scope="row"] { font-size: 13px; }
+html #tab-utilization .try-results > tbody > tr > th[scope="row"] small { font-size: 12.5px; }
+.try-collapse .chev { font-size: 20px; }
+.try-spend-in { margin: 12px 0 0 2px; padding: 2px 0 2px 12px; border-top: 0; border-left: 2px solid #E3E3E8; }
+html #tab-utilization .try-spend-in label { font: 500 12px/1.35 var(--body); letter-spacing: 0; text-transform: none; color: var(--text2); }
+
+/* ── Earn rates: plain text, no chips; the highest in each row in blue; a line between categories ── */
+.try-earn-row .try-rate, .try-earn-row .try-rate[class*="tier-"] { display: inline; padding: 0; border-radius: 0; background: none; color: #9A9AA0; font-size: 13px; font-weight: 400; }
+.try-earn-row td.mono-top .try-rate { background: none; color: var(--accent); font-weight: 600; }
+html #tab-utilization .try-results > tbody > tr.try-earn-row > * { border-bottom: 1px solid var(--soft-line); }
+html #tab-utilization .try-results > tbody > tr.try-earn-row:last-child > * { border-bottom: 0; }
+html #tab-utilization .try-results > tbody > tr.try-earn-head > * { border-bottom: 1px solid var(--soft-line); }
+
+/* ── Cards to compare: the full-size cards scroll away with the page; once they're gone, a compact
+   bar of the same cards slides in at the top (built by the script, lined up with the columns) ── */
+html #tab-utilization .try-results > thead > tr > th { position: static !important; box-shadow: none; }
+.find-mini { position: fixed; top: 0; left: 0; right: 0; z-index: 40; padding: 8px 0; background: rgba(243,243,245,.94); backdrop-filter: blur(8px);
+  box-shadow: 0 6px 16px -10px rgba(0,0,0,.25); transform: translateY(-110%); transition: transform .18s ease; pointer-events: none; }
+.find-mini.show { transform: none; pointer-events: auto; }
+.find-mini-grid { display: grid; align-items: center; }
+.mini-slot { padding: 0 6px; }
+.mini-label { padding-left: 4px; font: 600 11.5px var(--body); letter-spacing: .09em; text-transform: uppercase; color: var(--ink); }
+.find-mini .find-cc { aspect-ratio: auto; width: 100%; max-width: none; display: block; padding: 8px 12px; border-radius: 10px; box-shadow: none; container-type: normal; }
+.mini-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mini-name { font: 800 14.5px/1.2 var(--display); letter-spacing: -.01em; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-best { flex: none; padding: 1px 8px; border-radius: 999px; background: #fff; color: var(--ink); font: 600 9.5px var(--body); letter-spacing: .07em; text-transform: uppercase; }
+.mini-sub { margin-top: 2px; font: 500 11.5px var(--mono); color: rgba(255,255,255,.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Compact cards: bank name on top, Remove at the bottom right, like the full-size cards ── */
+.mini-bank { font: 700 9.5px var(--body); letter-spacing: .09em; text-transform: uppercase; color: rgba(255,255,255,.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.find-mini .mini-name { display: block; margin-top: 1px; }
+.mini-bottom { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 2px; }
+.mini-bottom .mini-sub { margin-top: 0; }
+.mini-remove { flex: none; padding: 0; border: 0; background: none; color: rgba(255,255,255,.7); font: 500 10.5px var(--body); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.mini-remove:hover { color: #fff; }
+
+/* ── Earn rates: a color per multiplier (1X gray, 2X blue, 3X green, 4X purple, 5X and up orange);
+   every rate the same weight, nothing bold ── */
+html .try-earn-row .try-rate.tier-1 { color: #64748B; }
+html .try-earn-row .try-rate.tier-2 { color: #2563EB; }
+html .try-earn-row .try-rate.tier-3 { color: #16A34A; }
+html .try-earn-row .try-rate.tier-4 { color: #9333EA; }
+html .try-earn-row .try-rate.tier-5 { color: #EA580C; }
+html .try-earn-row .try-rate { font-weight: 400; }
+html .try-earn-row td.mono-top .try-rate { font-weight: 400; } /* no bold: every rate the same weight */
+
+/* ── "+ Add a card" in the compact bar (the same picker, moved there while the bar shows) ── */
+.mini-add { display: flex; align-items: center; justify-content: center; }
+.mini-add .util-picker { width: 100%; max-width: 250px; }
+.mini-add .card-picker input { height: 32px; }
+.mini-add .card-picker-toggle { top: 0; height: 32px; }
+
+/* ── Sign-up offer: the bonus as the heading, what you have to do for it underneath ── */
+.fee-offer-bonus { font: 600 14px/1.3 var(--body); color: var(--ink); }
+.fee-offer .fee-offer-text { margin-top: 3px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+
+/* ── A darker line between the table's main sections (Sign-up bonus, Benefits, How you redeem
+   points, Points earned per year, Earn rate by category); the lighter lines stay between categories ── */
+html #tab-utilization .try-results > tbody > tr:is(.try-row-bonus, .try-row-ben, .try-row-redeem, .try-row-pts) > * { border-bottom: 0; }
+html #tab-utilization .try-results > tbody > tr:is(.try-row-ben, .try-row-redeem, .try-row-pts) > * { border-top: 8px solid var(--page); } /* the page color, so the sections read as separate panels */
+
+/* ── Earn rate by category: categories indented under the heading, sub-categories further in ── */
+html #tab-utilization .try-results > tbody > tr.try-earn-row > th[scope="row"] { padding-left: 40px; white-space: nowrap; }
+html #tab-utilization .try-results > tbody > tr.try-earn-row.sub > th[scope="row"] { padding-left: 60px; }
+
+/* Earn rate by category belongs to Points earned per year: a thin line between them, not a section gap */
+html #tab-utilization .try-results > tbody > tr.try-earn-head > * { border-top: 1px solid #E3E3E8; }
+
+/* ── Sign-up bonus: the offer first; the bonus's total value at the end, under a thin line ── */
+.try-row-bonus .fee-offer { margin-top: 0; }
+.try-bonus-total { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #E3E3E8; }
+.try-bonus-total > span:first-child { font: 600 11px var(--body); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+.try-results tr.collapsed .try-bonus-total { margin-top: 0; padding-top: 0; border-top: 0; } /* closed: just the total */
+
+/* ── Sign-up bonus: Points or miles and Total value at the same height in every column. The offer
+   box stretches to fill the cell, so the rows under it line up; the "× 1¢ = $0" line always keeps
+   its room, even when it's empty. ── */
+html #tab-utilization .try-results > tbody > tr.try-row-bonus > td { height: 1px; }
+.try-bonus-cell { display: flex; flex-direction: column; height: 100%; }
+.try-bonus-cell > .fee-offer { flex: none; box-sizing: border-box; } /* the script makes every column's offer as tall as the tallest */
+.try-bonus-cell > .try-res-list { margin-bottom: 10px; }
+.try-bonus-cell > .try-bonus-total { margin-top: auto; } /* Total value at the bottom of every column */
+.try-row-bonus .try-bonus-row .fee-bonus-worth:empty { display: block; visibility: hidden; }
+.try-row-bonus .try-bonus-row .fee-bonus-worth { height: 16px; line-height: 16px; }
+.try-results tr.collapsed .try-bonus-cell { height: auto; }
+
+/* ── Sign-up bonus boxes: a label on the left, the box on the right; a note under a label in small gray ── */
+.try-row-bonus .try-bonus-row label small { display: block; font-size: 11px; color: var(--muted); }
+.try-row-bonus .try-bonus-row + .try-bonus-row { margin-top: 4px; }
+
+/* ── Find a new card's headline: less space above it; a bigger line under it ── */
+#guide-find.guide-wrap { padding-top: 4px; }
+#guide-find .guide { padding-top: 12px; }
+#guide-find .guide-intro p { font-size: 18px; line-height: 1.4; }
+
+/* ── No cards picked: the same columns as with cards, so "+ Add a card" is a card-sized slot in the
+   first card's spot ── */
+.try-results-empty .try-add-box { aspect-ratio: 1.586 / 1; padding: 10px; }
+.table-panel .try-results.try-results-empty > thead > tr > th.try-add-head { padding: 0 6px 16px; vertical-align: bottom; }
