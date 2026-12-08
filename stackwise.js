@@ -948,7 +948,7 @@ function recalc() {
 
   // Fee coverage and the per-card summary
   renderFeeCoverage(rows);
-  renderTryCards(); // Find a new card's points follow the Points Optimizer spend and wallet
+  renderTryCards(); // redraws Find a new card too, which uses none of this tab's inputs
   // Card to use for each spend category is deleted, so it isn't drawn
 
   // Gap analysis: what adding each card would earn on top of the wallet (caps included) after its
@@ -1436,9 +1436,9 @@ function tryLines(cards) {
   ];
 }
 // the user enters one number, their expected annual spend (tryTotal), the same for every card.
-// It's split across categories by a spending mix, then each part earns the card's rate (caps included):
-// - their own mix, from the spend entered in Points Optimizer, when there is some
-// - otherwise a typical U.S. household's: BLS Consumer Expenditure Survey 2025 (released Oct 29, 2026),
+// It's split across categories by a spending mix, then each part earns the card's rate (caps included).
+// The mix is the user's own amounts once they set them in "See it split by category"; until then a
+// typical U.S. household's (never Points Optimizer's spend: the two tabs are independent): BLS Consumer Expenditure Survey 2025 (released Oct 29, 2026),
 //   average yearly spend per household on what's usually paid by card: food away from home $4,142,
 //   food at home $6,491, gasoline and other fuels $2,503, public and other transportation $1,199
 //   (mostly airfare), other lodging $1,366, and the rest ($15,210: apparel, furnishings, personal care,
@@ -1457,7 +1457,7 @@ function lineByKey(key) {
   if (!allLinesCache) allLinesCache = buildSpendLines(CARDS, new Set(CARDS.flatMap(c => (c.merchantRates || []).map(m => m.merchant))));
   return SPEND_LINES.find(l => l.key === key) || allLinesCache.find(l => l.key === key);
 }
-// Dollars a year for each row: { key: dollars }, and where the split came from ('custom', 'own'
+// Dollars a year for each row: { key: dollars }, and where the split came from ('custom'
 // or 'typical'; `fallback` is what Reset goes back to)
 function tryMix(rows) {
   const keys = new Set(rows.map(r => r.line.key));
@@ -1476,10 +1476,11 @@ function tryMix(rows) {
     Object.entries(store).forEach(([k, v]) => { if (v > 0 && ok(k)) out[home(k)] = (out[home(k)] || 0) + v; });
     return out;
   };
-  const own = gather(spend, k => SPEND_LINES.some(l => l.key === k));
-  const fallback = Object.values(own).some(v => v > 0) ? 'own' : 'typical';
+  // Find a new card never uses Points Optimizer's spend: the split is a typical household's until the
+  // user sets their own amounts in "See it split by category"
+  const fallback = 'typical';
   if (tryCatSpend) return { source: 'custom', fallback, amounts: tryTotal ? gather(tryCatSpend) : {} };
-  const base = fallback === 'own' ? own : gather(TYPICAL_MIX);
+  const base = gather(TYPICAL_MIX);
   const sum = Object.values(base).reduce((a, v) => a + v, 0);
   return { source: fallback, fallback, amounts: Object.fromEntries(Object.entries(base).map(([k, v]) => [k, tryTotal * v / sum])) };
 }
@@ -1748,10 +1749,12 @@ function renderTryResults(el, cards, ptsOf, pendingOf, earnsOf, spend) {
   };
   const benefits = c => {
     const credits = cardCredits(c);
-    if (!credits.length) return `<div class="try-res-v">$0</div><div class="try-res-sub">None to track</div>`;
+    // the list of benefits, then their total at the bottom (lined up across the cards)
+    const total = (v, of) => `<div class="try-total-line try-ben-total"><span class="tv-label">Total value</span><span class="try-res-v try-ben-used">${v}</span><span class="tv-of">${of}</span></div>`;
+    if (!credits.length) return `<div class="try-total-cell">${total('$0', 'None to track')}</div>`;
     const use = tryCreditUse[c.name] || {};
     const worth = credits.reduce((sum, cr) => sum + cr.amount, 0);
-    return `<div class="try-res-v try-ben-used"></div><div class="try-res-sub">of $${fmt0(worth)} you could use</div>
+    return `<div class="try-total-cell">
       <div class="try-res-list">
         <div class="fee-credit head"><span>Benefit</span><span>Worth</span><span>You'll use</span></div>
         ${credits.map((cr, i) => `
@@ -1760,7 +1763,8 @@ function renderTryResults(el, cards, ptsOf, pendingOf, earnsOf, spend) {
           <span class="fee-credit-max">$${fmt0(cr.amount)}</span>
           <span class="fee-credit-use">$<input id="${id(c)}-cr${i}" class="try-credit-in" type="text" inputmode="decimal" autocomplete="off" value="${use[cr.text] ? fmt0(use[cr.text]) : ''}" data-card="${c.name}" data-max="${cr.amount}" data-credit="${cr.text}" aria-label="Dollars a year you'll use of the ${c.name}'s ${cr.text}"></span>
         </div>`).join('')}
-      </div>`;
+      </div>
+      ${total('', `of $${fmt0(worth)} you could use`)}</div>`;
   };
   const bonus = c => {
     const b = findBonusSplit(c);
@@ -1771,7 +1775,7 @@ function renderTryResults(el, cards, ptsOf, pendingOf, earnsOf, spend) {
           <span class="fee-bonus-in">$<input id="${id(c)}-b${field}" class="try-bonus-in" type="text" inputmode="numeric" autocomplete="off" data-card="${c.name}" data-field="${field}" value="${num(b[field])}"></span>
           <span></span>
         </div>`;
-    return `<div class="try-bonus-cell">${offerHTML(c)}
+    return `<div class="try-total-cell try-bonus-cell">${offerHTML(c)}
       <div class="try-res-list">
         ${!kinds.pts && !b.pts ? '' : `<div class="try-bonus-row">
           <label for="${id(c)}-bpts">Points or miles</label>
@@ -1783,7 +1787,7 @@ function renderTryResults(el, cards, ptsOf, pendingOf, earnsOf, spend) {
         ${dollarRow('companion', '$ value to you of companion fare')}
         ${dollarRow('other', '$ value to you of other rewards<small>Gift cards, travel credits, flight certificates</small>')}
       </div>
-      <div class="try-bonus-total"><span>Total value</span><span class="try-res-v try-bonus-v"></span></div></div>`;
+      <div class="try-total-line try-bonus-total"><span class="tv-label">Total value</span><span class="try-res-v try-bonus-v"></span></div></div>`;
   };
   // the label column, then the cards' columns at equal widths
   const cols = `<colgroup><col class="try-res-label-col">${'<col>'.repeat(cards.length)}</colgroup>`;
@@ -1803,12 +1807,21 @@ function renderTryResults(el, cards, ptsOf, pendingOf, earnsOf, spend) {
   const redeem = c => {
     const { program, via } = cardProgram(c, 'util');
     const hasRow = !(c.currency === 'cash' && program === c.program) && VALUATION.some(v => v.program === program);
-    if (!hasRow) return `<div class="try-res-v">${fmtCpp(cardCpp(c, 'util').cpp)}</div><div class="try-res-sub">${redeemKind(c)} · fixed value</div>`;
+    // A fixed-value card in the same layout as a menu: its program where a currency's name goes
+    // ("Delta SkyMiles · fixed value"), and a box where the menu goes ("Loyalty program · 1.20¢/pt")
+    if (!hasRow) {
+      const loyal = LOYALTY_PROGRAMS[c.program], kind = redeemKind(c).split(' · ')[0];
+      const name = loyal ? loyal.label : 'Cash back';
+      return `<div class="redeem-item try-redeem-item">
+      <label>${name} · fixed value</label>
+      <div class="try-fixed-val">${kind} · ${(cardCpp(c, 'util').cpp * 100).toFixed(2)}¢/pt</div>
+    </div>`;
+    }
     const row = valuationRow(program, [c.name, via].filter(Boolean), 'util');
     const current = choices[program];
     const keys = Object.keys(REDEEM_STYLES).filter(k => row[k] != null);
     const options = (current ? '' : '<option value="" selected disabled>Select One</option>')
-      + keys.map(k => `<option value="${k}"${k === current ? ' selected' : ''}>${titleCase(styleLabel(row, k))} · ${row[k].toFixed(2)}¢</option>`).join('');
+      + keys.map(k => `<option value="${k}"${k === current ? ' selected' : ''}>${titleCase(styleLabel(row, k))} · ${row[k].toFixed(2)}¢/pt</option>`).join('');
     return `<div class="redeem-item try-redeem-item">
       <label for="${id(c)}-redeem">${row.name}</label>
       <select id="${id(c)}-redeem" data-program="${program}" class="try-redeem-sel${current ? '' : ' unset'}">${options}</select>
@@ -1835,8 +1848,8 @@ function renderTryResults(el, cards, ptsOf, pendingOf, earnsOf, spend) {
     <thead><tr>${pickHead}${cards.map((c, i) => `<th scope="col" data-card="${c.name}" class="try-card-head"><div class="find-cc find-cc-${i + 1}"><div class="find-cc-top"><span class="try-res-bank">${ISSUER_NAMES[c.issuer] || c.issuer}</span><span class="try-res-best">Best for you</span></div><span class="try-res-name">${findShortName(c)}</span><div class="find-cc-bottom"><div><span class="try-res-fee"><b>$${fmt0(c.fee)}</b> annual fee</span><span class="try-res-mini"></span></div><button type="button" class="fee-try-remove" data-card="${c.name}">Remove</button></div></div></th>`).join('')}${addHead}${'<th scope="col" class="try-empty-head"></th>'.repeat(Math.max(0, spare - 1))}</tr></thead>
     <tbody>
       <tr class="try-res-open try-row-bonus${shut('bonus')}"><th scope="row">${toggle('bonus', 'Sign-up bonus', 'One-time, so it isn\'t in the annual value')}</th>${cells(bonus)}</tr>
+      <tr class="try-row-redeem"><th scope="row">How you redeem points<small>Sets what each card's points are worth, sign-up bonus included</small></th>${cells(redeem)}</tr>
       <tr class="try-res-open try-row-ben${shut('ben')}"><th scope="row">${toggle('ben', 'Benefits', 'Enter what you\'ll use each year')}</th>${cells(benefits)}</tr>
-      <tr class="try-row-redeem"><th scope="row">How you redeem points<small>Sets what each card's points are worth</small></th>${cells(redeem)}</tr>
       <tr class="try-row-pts"><th scope="row">Points earned per year${spend.box}</th>${cells(points)}</tr>
       ${earnRows ? `<tr class="try-earn-head"><th scope="colgroup" colspan="${cards.length + 1}">Earn rate by category</th></tr>${earnRows}` : ''}
     </tbody>
@@ -2001,11 +2014,9 @@ function renderTryCards() {
   const pct = s => !s ? '0%' : s >= 0.095 ? Math.round(s * 100) + '%' : (Math.round(s * 1000) / 10) + '%';
   // Until a way to redeem is chosen, points can't be valued: no dollar amounts yet
   const money = (c, v) => pendingOf(c) ? '—' : '$' + fmt0(v);
-  const FALLBACK_NAME = { own: 'your Points Optimizer split', typical: 'a typical household\'s split' };
   const sourceText = {
-    custom: `Split the way you set it in the table below. <button type="button" class="try-split-reset">Reset to ${FALLBACK_NAME[res.fallback]}</button>`,
-    own: 'Split the way you spend, from what you entered in Points Optimizer. Change any category below.',
-    typical: 'Split like a typical U.S. household\'s card spending (BLS Consumer Expenditure Survey, 2025). Change any category below, or enter your spend in Points Optimizer to use your own mix.'
+    custom: 'Split the way you set it in the table below. <button type="button" class="try-split-reset">Reset to a typical household\'s split</button>',
+    typical: 'Split like a typical U.S. household\'s card spending (BLS Consumer Expenditure Survey, 2025). Change any category below.'
   }[res.source];
   // "See how this was split": one table for every card, each row's annual spend in a box the user can
   // change. One card: Earns and Annual value columns; several: Earns and Annual value groups.
@@ -2125,7 +2136,7 @@ document.addEventListener('click', e => {
   renderTryCards();
   document.getElementById('try-split')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
-// Reset: back to the mix (Points Optimizer's or a typical household's), keeping the annual total
+// Reset: back to a typical household's mix, keeping the annual total
 document.addEventListener('click', e => {
   if (!e.target.closest('.try-split-reset')) return;
   tryCatSpend = null;

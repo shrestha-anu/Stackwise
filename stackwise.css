@@ -1115,7 +1115,7 @@ input[type="number"] {
    1. card-shaped column heads, a results block under the table, spend box and earn-rate details
    2. type: Archivo headlines, small uppercase labels, IBM Plex Mono numbers
    3. surfaces: a light gray page, white rounded panels with soft shadows, a pill tab switcher,
-      the compact card bar, the sign-up bonus boxes by kind of reward
+      the compact card bar, the sign-up bonus and benefits boxes with their totals
    Later rules build on and override earlier ones.
    ═════════════════════════════════════════════════════════════════════════════════════════════ */
 
@@ -1531,9 +1531,6 @@ html #tab-utilization .try-results > tbody > tr.try-earn-head > * { border-top: 
 
 /* ── Sign-up bonus: the offer first; the bonus's total value at the end, under a thin line ── */
 .try-row-bonus .fee-offer { margin-top: 0; }
-.try-bonus-total { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #E3E3E8; }
-.try-bonus-total > span:first-child { font: 600 11px var(--body); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
-.try-results tr.collapsed .try-bonus-total { margin-top: 0; padding-top: 0; border-top: 0; } /* closed: just the total */
 
 /* ── Sign-up bonus: Points or miles and Total value at the same height in every column. The offer
    box stretches to fill the cell, so the rows under it line up; the "× 1¢ = $0" line always keeps
@@ -1560,3 +1557,42 @@ html #tab-utilization .try-results > tbody > tr.try-row-bonus > td { height: 1px
    first card's spot ── */
 .try-results-empty .try-add-box { aspect-ratio: 1.586 / 1; padding: 10px; }
 .table-panel .try-results.try-results-empty > thead > tr > th.try-add-head { padding: 0 6px 16px; vertical-align: bottom; }
+
+/* ── Sign-up bonus offer box: bigger text; "Use this" always in the bottom right corner; a line
+   above the "varies by person" note ── */
+.try-row-bonus .fee-offer { display: flex; flex-direction: column; }
+.fee-offer-bonus { font-size: 15.5px; }
+.fee-offer .fee-offer-text { font-size: 13.5px; }
+.fee-offer .fee-offer-note { margin-top: 8px; padding-top: 8px; border-top: 1px solid #E3E3E8; font-size: 12px; line-height: 1.4; }
+.try-row-bonus .fee-offer .fee-offer-actions { margin-top: auto; padding-top: 8px; align-self: flex-end; }
+
+/* ── Totals at the bottom of Sign-up bonus and Benefits: "Total value" on the left, the amount on the
+   right, at the same height in every column; Benefits adds "of $X you could use" under it ── */
+html #tab-utilization .try-results > tbody > tr:is(.try-row-bonus, .try-row-ben) > td { height: 1px; }
+.try-total-cell { display: flex; flex-direction: column; height: 100%; }
+.try-total-cell > .try-res-list { margin-bottom: 10px; }
+.try-total-line { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 8px; margin-top: auto; padding-top: 10px; border-top: 1px solid #E3E3E8; text-align: left; }
+.try-results .try-total-line .tv-label { font: 500 13px var(--body); color: var(--text2); letter-spacing: 0; text-transform: none; }
+.try-total-line .try-res-v { font-size: 18px; }
+.try-total-line .tv-of { grid-column: 1 / -1; text-align: right; font-size: 12px; color: var(--muted); }
+.try-row-ben .try-res-list { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* Closed rows: the amount centered with a small line under it. Sign-up bonus keeps the offer's
+   heading in its gray box above, then the amount, then "Total value"; Benefits shows the amount
+   and "of $X you could use". */
+.try-results tr.collapsed .try-total-cell { height: auto; }
+.try-results tr.try-row-bonus.collapsed .fee-offer { display: flex; min-height: 0 !important; }
+.try-results tr.try-row-bonus.collapsed .fee-offer > :not(.fee-offer-bonus) { display: none; }
+.try-results tr.collapsed .try-total-line { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 14px; padding-top: 0; border-top: 0; }
+.try-results tr.collapsed .try-total-line .try-res-v { order: 1; }
+.try-results tr.collapsed .try-total-line .tv-label, .try-results tr.collapsed .try-total-line .tv-of { order: 2; font-size: 12px; color: var(--muted); text-align: center; }
+.try-results tr.try-row-ben.collapsed .try-total-line { margin-top: 0; }
+.try-results tr.try-row-ben.collapsed .tv-label { display: none; }
+
+/* ── Your results: the best card's green column stays inside the panel (a gap on both sides, also
+   when it's the last column) ── */
+.try-verdict-table tr > td { border-left: 8px solid transparent; border-right: 8px solid transparent; background-clip: padding-box; }
+
+/* ── How you redeem points, fixed-value cards: a box shaped like the menus, without the arrow ── */
+.try-fixed-val { display: flex; align-items: center; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--chip); font: 500 13px var(--body); color: var(--ink); text-align: left; }
+.try-redeem-item label { display: block; }
